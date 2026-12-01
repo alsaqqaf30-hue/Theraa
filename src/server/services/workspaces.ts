@@ -224,13 +224,12 @@ export async function listWorkspacesForUser(userId: string): Promise<WorkspaceSu
       displayName: tenants.displayName,
       baseCurrency: tenants.baseCurrency,
       role: memberships.role,
-      createdAt: tenants.createdAt,
     })
     .from(memberships)
     .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
     .where(and(eq(memberships.userId, userId), eq(memberships.status, "active"), eq(tenants.status, "active")))
     .orderBy(sql`case when ${tenants.kind} = 'personal' then 0 else 1 end`, asc(tenants.createdAt));
-  return rows.map(({ createdAt: _createdAt, ...r }) => r);
+  return rows;
 }
 
 export async function getWorkspaceDetail(ctx: WorkspaceContext, db: DbExecutor = getDb()): Promise<WorkspaceDetail> {
