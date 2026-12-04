@@ -23,11 +23,17 @@ registry is silent, the choice is marked *Assumption* for owner/architect review
    `journal_entry_lines`.
 2. Sum of debit `functional_amount_minor` = sum of credit `functional_amount_minor` (functional = tenant
    base currency). Checked by a **deferred constraint trigger at COMMIT**, so a multi-statement posting is
-   all-or-nothing. The same rule exists as a pure function (`src/lib/ledger/balance.ts`) for services.
+   all-or-nothing. The same rule exists as a pure function (`src/lib/ledger/balance.ts`) for services. The
+   same COMMIT-time trigger also stamps `journal_entries.finalized_at` exactly once (migration 0003) — the
+   explicit, atomic **finalization boundary** for the entry.
 3. Line amounts are strictly positive; the side is given by `direction` (debit/credit). No negative amounts.
-4. **Posted entries and lines are immutable** (trigger). Corrections are made by a new entry with
-   `reversal_of_entry_id` pointing at the original; the original's status moves `posted → reversed` (the
-   only allowed header update). An entry can be reversed at most once (unique index).
+4. **Posted entries and lines are immutable** (trigger), and once `finalized_at` is set, **no further line
+   may be inserted** for that entry either (trigger `journal_entry_lines_seal_guard`, migration 0003) — the
+   line set itself, not just existing rows, is sealed. The guard locks the header row (`FOR UPDATE`) so
+   concurrent transactions racing to append a line after finalization are serialized and all rejected.
+   Corrections are made by a new entry with `reversal_of_entry_id` pointing at the original; the original's
+   status moves `posted → reversed` (the only allowed header update). An entry can be reversed at most once
+   (unique index).
 5. Lines may not reference an **archived** ledger account (M03-F03 / M05-F10). Archived accounts keep
    their history.
 6. Deletion is only possible as part of deleting the whole tenant (account-deletion workflow, Checkpoint D).
@@ -99,9 +105,23 @@ shared `internal_flow_id`.
 - A line in a currency different from the base must reference an **`exchange_rate_snapshots`** row for that
   currency pair (either direction), owned by the same tenant or shared. Trigger-enforced. Base-currency lines
   must have `functional_amount = amount` and no snapshot.
-- Snapshots are historical and are never updated in place; rates are `numeric(28,12)`, positive.
+- Snapshots are historical and **database-enforced immutable** (trigger `exchange_rate_snapshots_guard`,
+  migration 0004): once written, `rate`, `base_currency`/`quote_currency`, `tenant_id` (scope),
+  `effective_at`, and provenance (`source`, `source_reference`, `created_at`) can never be changed by an
+  UPDATE. The only allowed mutation is clearing `created_by_user_id` to `NULL` (the existing user-deletion
+  anonymization path). Deletion is still only blocked by the ordinary `ON DELETE no action` foreign key from
+  `journal_entry_lines` — a snapshot referenced by any posted line can never be removed; an unreferenced
+  snapshot can still be deleted.
 - Conversion uses exact rational arithmetic (`src/lib/money/exchange.ts`) and a single explicit rounding at
-  the end.
+  the end. The same trigger that checks a line's snapshot pair (migration 0001) also **recomputes the
+  expected `functional_amount_minor`** from `amount_minor`, the snapshot's rate, and both currencies'
+  minor-unit exponents — exact `NUMERIC` arithmetic, HALF_EVEN rounding matching `divideRounded`, forward or
+  inverse depending on which side of the snapshot pair the line currency is on — and rejects the insert if
+  the stored functional amount doesn't match exactly (migration 0004). The HALF_EVEN tie check itself never
+  divides with the `NUMERIC` `/` operator (whose result scale is not guaranteed to be exact for every rate);
+  it builds an exact integer numerator/denominator from the minor units and rate first, then takes the
+  floor quotient and remainder via `div()`/`mod()` and compares `2 × remainder` to the denominator — the
+  same integer quotient/remainder/tie-to-even approach as `divideRounded`.
 - Combined views in mixed base currencies convert at a documented snapshot (Checkpoint C) and say which.
 - *Assumption:* no live rate provider in Phase 1; rates are entered manually or seeded as synthetic data.
 

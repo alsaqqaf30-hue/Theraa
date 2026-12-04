@@ -323,6 +323,13 @@ export const journalEntries = pgTable(
       .notNull()
       .references(() => users.id),
     postedAt: ts("posted_at").notNull().defaultNow(),
+    /**
+     * Set exactly once, atomically, by the deferred balance-check trigger at
+     * COMMIT (migration 0003). NULL means the entry's line set is still open
+     * within the posting transaction; once set, no new lines may be inserted
+     * for this entry (see journal_entry_lines_seal_guard).
+     */
+    finalizedAt: ts("finalized_at"),
   },
   (t) => [
     unique("journal_entries_id_tenant_key").on(t.id, t.tenantId),

@@ -78,8 +78,16 @@ async function postRaw(
 }
 
 function pgError(err: unknown): string {
-  const e = err as { cause?: { message?: string; code?: string }; message?: string };
-  return `${e?.cause?.code ?? ""} ${e?.cause?.message ?? e?.message ?? String(err)}`;
+  const e = err as {
+    cause?: { message?: string; code?: string; constraint_name?: string; constraint?: string };
+    message?: string;
+    constraint_name?: string;
+    constraint?: string;
+  };
+  const code = e?.cause?.code ?? "";
+  const message = e?.cause?.message ?? e?.message ?? String(err);
+  const constraint = e?.cause?.constraint_name ?? e?.cause?.constraint ?? e?.constraint_name ?? e?.constraint ?? "";
+  return `${code} ${message} ${constraint}`;
 }
 
 beforeAll(async () => {
@@ -96,7 +104,7 @@ beforeAll(async () => {
 describe("E02 migrations and reference data", () => {
   it("applied all versioned migrations", async () => {
     const rows = await getDb().execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
-    expect(rows[0].n).toBe(3);
+    expect(rows[0].n).toBe(5);
   });
 
   it("currencies table matches the code definitions exactly", async () => {
@@ -205,6 +213,53 @@ describe("M03-F04 / E01 ledger integrity enforced by the database", () => {
     };
     await reverse();
     await expect(reverse()).rejects.toSatisfy((e) => pgError(e).includes("journal_entries_reversal_once_idx"));
+  });
+
+  it("finalizes a balanced entry atomically at commit and seals its line set", async () => {
+    const id = await postRaw(wsA, [
+      { key: "expense", direction: "debit", amount: 900n },
+      { key: "cash_and_bank", direction: "credit", amount: 900n },
+    ]);
+    const [row] = await getDb().select({ finalizedAt: journalEntries.finalizedAt }).from(journalEntries).where(eq(journalEntries.id, id));
+    expect(row.finalizedAt).not.toBeNull();
+
+    // Appending a line to an already-finalized entry, even a balancing one,
+    // is rejected: the line set is sealed, not just protected from UPDATE/DELETE.
+    await expect(
+      getDb().insert(journalEntryLines).values({
+        journalEntryId: id,
+        tenantId: wsA,
+        lineNo: 3,
+        ledgerAccountId: await ledgerId(wsA, "expense"),
+        direction: "debit",
+        amountMinor: 1n,
+        currency: "AED",
+        functionalAmountMinor: 1n,
+      }),
+    ).rejects.toSatisfy((e) => pgError(e).includes("already finalized"));
+  });
+
+  it("rejects concurrent attempts to append a line to an already-finalized entry", async () => {
+    const id = await postRaw(wsA, [
+      { key: "expense", direction: "debit", amount: 400n },
+      { key: "cash_and_bank", direction: "credit", amount: 400n },
+    ]);
+    const append = async (lineNo: number) =>
+      getDb().insert(journalEntryLines).values({
+        journalEntryId: id,
+        tenantId: wsA,
+        lineNo,
+        ledgerAccountId: await ledgerId(wsA, "expense"),
+        direction: "debit",
+        amountMinor: 1n,
+        currency: "AED",
+        functionalAmountMinor: 1n,
+      });
+    const results = await Promise.allSettled([append(10), append(11)]);
+    expect(results.every((r) => r.status === "rejected")).toBe(true);
+    for (const r of results) {
+      if (r.status === "rejected") expect(pgError(r.reason)).toContain("already finalized");
+    }
   });
 
   it("M25-F05: a journal line cannot reference another tenant's ledger account (composite FK)", async () => {
@@ -357,10 +412,157 @@ describe("M04-F07 / M25-F15 cross-currency lines require historical FX snapshots
     ).rejects.toSatisfy((e) => pgError(e).includes("does not convert"));
   });
 
+  it("rejects a functional amount that does not match the referenced rate exactly", async () => {
+    const [snap] = await getDb()
+      .insert(exchangeRateSnapshots)
+      .values({ baseCurrency: "USD", quoteCurrency: "AED", rate: "3.6725", effectiveAt: new Date("2026-12-02T00:00:00Z"), source: "manual", tenantId: wsA })
+      .returning({ id: exchangeRateSnapshots.id });
+    // Correct conversion is 10000 * 3.6725 = 36725; off-by-one is rejected.
+    await expect(
+      postRaw(wsA, [
+        { key: "expense", direction: "debit", amount: 10000n, currency: "USD", functional: 36726n, fx: snap.id },
+        { key: "cash_and_bank", direction: "credit", amount: 36726n },
+      ]),
+    ).rejects.toSatisfy((e) => pgError(e).includes("journal_line_fx_amount_exact"));
+  });
+
+  it("applies the same HALF_EVEN (banker's) rounding as src/lib/money/decimal.ts at the exact .5 boundary", async () => {
+    // rate "3.5" on a 1-minor-unit line is an exact x.5 tie: 1 * 3.5 = 3.5.
+    // floor is 3 (odd) -> rounds up to 4, matching divideRounded(35n, 10n, "HALF_EVEN") = 4n.
+    const [snapOdd] = await getDb()
+      .insert(exchangeRateSnapshots)
+      .values({ baseCurrency: "USD", quoteCurrency: "AED", rate: "3.5", effectiveAt: new Date("2026-12-03T00:00:00Z"), source: "manual", tenantId: wsA })
+      .returning({ id: exchangeRateSnapshots.id });
+    await expect(
+      postRaw(wsA, [
+        { key: "expense", direction: "debit", amount: 1n, currency: "USD", functional: 3n, fx: snapOdd.id },
+        { key: "cash_and_bank", direction: "credit", amount: 3n },
+      ]),
+    ).rejects.toSatisfy((e) => pgError(e).includes("journal_line_fx_amount_exact"));
+    const id = await postRaw(wsA, [
+      { key: "expense", direction: "debit", amount: 1n, currency: "USD", functional: 4n, fx: snapOdd.id },
+      { key: "cash_and_bank", direction: "credit", amount: 4n },
+    ]);
+    expect(id).toBeTruthy();
+
+    // rate "2.5" on a 1-minor-unit line is also an exact tie: 1 * 2.5 = 2.5.
+    // floor is 2 (even) -> stays 2, matching divideRounded(25n, 10n, "HALF_EVEN") = 2n.
+    const [snapEven] = await getDb()
+      .insert(exchangeRateSnapshots)
+      .values({ baseCurrency: "USD", quoteCurrency: "AED", rate: "2.5", effectiveAt: new Date("2026-12-04T00:00:00Z"), source: "manual", tenantId: wsA })
+      .returning({ id: exchangeRateSnapshots.id });
+    await expect(
+      postRaw(wsA, [
+        { key: "expense", direction: "debit", amount: 1n, currency: "USD", functional: 3n, fx: snapEven.id },
+        { key: "cash_and_bank", direction: "credit", amount: 3n },
+      ]),
+    ).rejects.toSatisfy((e) => pgError(e).includes("journal_line_fx_amount_exact"));
+    const id2 = await postRaw(wsA, [
+      { key: "expense", direction: "debit", amount: 1n, currency: "USD", functional: 2n, fx: snapEven.id },
+      { key: "cash_and_bank", direction: "credit", amount: 2n },
+    ]);
+    expect(id2).toBeTruthy();
+  });
+
+  it("validates the inverse-quoted direction and different minor-unit pairs exactly", async () => {
+    // Inverse: snapshot is quoted base=AED (tenant base), quote=USD; the USD
+    // line must divide by the rate (mirrors convertInverse in exchange.ts).
+    const [inverseSnap] = await getDb()
+      .insert(exchangeRateSnapshots)
+      .values({ baseCurrency: "AED", quoteCurrency: "USD", rate: "3.6725", effectiveAt: new Date("2026-12-05T00:00:00Z"), source: "manual", tenantId: wsA })
+      .returning({ id: exchangeRateSnapshots.id });
+    const id = await postRaw(wsA, [
+      { key: "expense", direction: "debit", amount: 36725n, currency: "USD", functional: 10000n, fx: inverseSnap.id },
+      { key: "cash_and_bank", direction: "credit", amount: 10000n },
+    ]);
+    expect(id).toBeTruthy();
+    await expect(
+      postRaw(wsA, [
+        { key: "expense", direction: "debit", amount: 36725n, currency: "USD", functional: 10001n, fx: inverseSnap.id },
+        { key: "cash_and_bank", direction: "credit", amount: 10001n },
+      ]),
+    ).rejects.toSatisfy((e) => pgError(e).includes("journal_line_fx_amount_exact"));
+
+    // Different minor units: AED (2dp) base vs KWD (3dp) line, exact (no rounding).
+    const [kwdSnap] = await getDb()
+      .insert(exchangeRateSnapshots)
+      .values({ baseCurrency: "KWD", quoteCurrency: "AED", rate: "11.9601", effectiveAt: new Date("2026-12-06T00:00:00Z"), source: "manual", tenantId: wsA })
+      .returning({ id: exchangeRateSnapshots.id });
+    // 1.234 KWD -> 14.76 AED (matches tests/unit/exchange.test.ts).
+    const kwdId = await postRaw(wsA, [
+      { key: "expense", direction: "debit", amount: 1234n, currency: "KWD", functional: 1476n, fx: kwdSnap.id },
+      { key: "cash_and_bank", direction: "credit", amount: 1476n },
+    ]);
+    expect(kwdId).toBeTruthy();
+  });
+
   it("rejects non-positive rates", async () => {
     await expect(
       getDb().insert(exchangeRateSnapshots).values({ baseCurrency: "USD", quoteCurrency: "AED", rate: "0", effectiveAt: new Date(), source: "manual" }),
     ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_positive"));
+  });
+
+  it("M04-F07: a snapshot's historical rate/identity/currency/scope/effective-date/provenance fields are database-immutable", async () => {
+    const [snap] = await getDb()
+      .insert(exchangeRateSnapshots)
+      .values({ baseCurrency: "USD", quoteCurrency: "AED", rate: "3.7", effectiveAt: new Date("2026-12-07T00:00:00Z"), source: "manual", tenantId: wsA, createdByUserId: user.id })
+      .returning();
+
+    await expect(
+      getDb().update(exchangeRateSnapshots).set({ rate: "3.8" }).where(eq(exchangeRateSnapshots.id, snap.id)),
+    ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_snapshots_immutable"));
+    await expect(
+      getDb().update(exchangeRateSnapshots).set({ baseCurrency: "EUR" }).where(eq(exchangeRateSnapshots.id, snap.id)),
+    ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_snapshots_immutable"));
+    await expect(
+      getDb().update(exchangeRateSnapshots).set({ quoteCurrency: "USD" }).where(eq(exchangeRateSnapshots.id, snap.id)),
+    ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_snapshots_immutable"));
+    await expect(
+      getDb().update(exchangeRateSnapshots).set({ tenantId: wsB }).where(eq(exchangeRateSnapshots.id, snap.id)),
+    ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_snapshots_immutable"));
+    await expect(
+      getDb().update(exchangeRateSnapshots).set({ effectiveAt: new Date("2026-12-08T00:00:00Z") }).where(eq(exchangeRateSnapshots.id, snap.id)),
+    ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_snapshots_immutable"));
+    await expect(
+      getDb().update(exchangeRateSnapshots).set({ source: "provider" }).where(eq(exchangeRateSnapshots.id, snap.id)),
+    ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_snapshots_immutable"));
+    await expect(
+      getDb().update(exchangeRateSnapshots).set({ sourceReference: "tampered" }).where(eq(exchangeRateSnapshots.id, snap.id)),
+    ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_snapshots_immutable"));
+    await expect(
+      getDb().update(exchangeRateSnapshots).set({ createdByUserId: (await createVerifiedUser("fx-reassign")).id }).where(eq(exchangeRateSnapshots.id, snap.id)),
+    ).rejects.toSatisfy((e) => pgError(e).includes("exchange_rate_snapshots_immutable"));
+
+    // The one allowed mutation: anonymizing the creator reference.
+    await getDb().update(exchangeRateSnapshots).set({ createdByUserId: null }).where(eq(exchangeRateSnapshots.id, snap.id));
+    const [after] = await getDb().select().from(exchangeRateSnapshots).where(eq(exchangeRateSnapshots.id, snap.id));
+    expect(after.createdByUserId).toBeNull();
+    expect(after.rate).toBe("3.700000000000");
+  });
+
+  it("rounds ordinary (non-tie) conversions correctly for forward and inverse pairs across minor-unit widths", async () => {
+    // Forward, 2dp/2dp, clean truncation downward (no tie): 100 fils * 3.6725 = 367.25 -> floor 367.
+    const [fwd] = await getDb()
+      .insert(exchangeRateSnapshots)
+      .values({ baseCurrency: "USD", quoteCurrency: "AED", rate: "3.6725", effectiveAt: new Date("2026-12-09T00:00:00Z"), source: "manual", tenantId: wsA })
+      .returning({ id: exchangeRateSnapshots.id });
+    const fwdId = await postRaw(wsA, [
+      { key: "expense", direction: "debit", amount: 100n, currency: "USD", functional: 367n, fx: fwd.id },
+      { key: "cash_and_bank", direction: "credit", amount: 367n },
+    ]);
+    expect(fwdId).toBeTruthy();
+
+    // Inverse, 2dp/3dp (AED base, KWD line), division with a non-zero remainder that
+    // rounds down: 1.000 KWD -> 100000 / 83.6 = 1196.17... -> floor 1196 (11.96 AED).
+    const [inv] = await getDb()
+      .insert(exchangeRateSnapshots)
+      .values({ baseCurrency: "AED", quoteCurrency: "KWD", rate: "0.0836", effectiveAt: new Date("2026-12-10T00:00:00Z"), source: "manual", tenantId: wsA })
+      .returning({ id: exchangeRateSnapshots.id });
+    const invId = await postRaw(wsA, [
+      { key: "expense", direction: "debit", amount: 1000n, currency: "KWD", functional: 1196n, fx: inv.id },
+      { key: "cash_and_bank", direction: "credit", amount: 1196n },
+    ]);
+    expect(invId).toBeTruthy();
   });
 });
 
