@@ -1,26 +1,156 @@
 @import "tailwindcss";
 
+/* Dark mode is driven by the `dark` class on <html> (set from the user's
+   theme preference, or from the OS when the preference is "system"). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * THARAA design tokens. Brand colours come from src/config/brand.ts via the
+ * --brand-primary / --brand-accent variables set on <html> (provisional).
+ * Contrast: text on surfaces >= 7:1, muted text >= 4.5:1, gold is only used
+ * as a fill or on dark green, never as small text on white.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --brand-primary: #0c3028;
+  --brand-accent: #d8bb80;
+
+  --bg: #f6f4ee;
+  --surface: #ffffff;
+  --surface-2: #efece3;
+  --border: #e2ddd0;
+  --border-strong: #cdc6b4;
+  --text: #0f1f1a;
+  --text-muted: #4f5f59;
+  --primary: var(--brand-primary);
+  --primary-hover: #14443a;
+  --on-primary: #f7f3ea;
+  --accent: var(--brand-accent);
+  --accent-ink: #7a5c22;
+  --accent-soft: #f4ecd9;
+  --success: #1f6b4a;
+  --danger: #a32121;
+  --danger-soft: #fbe9e7;
+  --focus: #b8923e;
+  --shadow: 0 1px 2px rgb(12 48 40 / 0.06), 0 4px 16px rgb(12 48 40 / 0.05);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #06130e;
+  --surface: #0c1f19;
+  --surface-2: #122a22;
+  --border: #1d382f;
+  --border-strong: #2a4d41;
+  --text: #ece8de;
+  --text-muted: #a7b8b1;
+  --primary: var(--brand-accent);
+  --primary-hover: #e4cc98;
+  --on-primary: #0a2620;
+  --accent: var(--brand-accent);
+  --accent-ink: #e2c88f;
+  --accent-soft: #2b2a1c;
+  --success: #5fbf8f;
+  --danger: #f08a80;
+  --danger-soft: #3a1714;
+  --focus: #e2c88f;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.25);
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ink: var(--text);
+  --color-muted: var(--text-muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-brand: var(--brand-primary);
+  --color-gold: var(--brand-accent);
+  --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, "Segoe UI", Tahoma, sans-serif;
+  --shadow-card: var(--shadow);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-feature-settings: "kern";
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+/* Arabic needs slightly more line height for diacritics and descenders. */
+html[lang="ar"] body {
+  line-height: 1.7;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Numbers and codes stay readable in both directions. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border border-border bg-surface shadow-card;
+}
+
+@utility field-label {
+  @apply mb-1.5 block text-sm font-medium text-ink;
+}
+
+@utility field-input {
+  @apply block w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-base text-ink placeholder:text-muted/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:opacity-60;
+}
+
+@utility field-hint {
+  @apply mt-1.5 text-xs text-muted;
+}
+
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+@utility btn-primary {
+  @apply btn bg-primary text-on-primary hover:bg-primary-hover;
+}
+
+@utility btn-secondary {
+  @apply btn border border-border-strong bg-surface text-ink hover:bg-surface-2;
+}
+
+@utility btn-ghost {
+  @apply btn text-ink hover:bg-surface-2;
+}
+
+@utility chip {
+  @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium;
 }
