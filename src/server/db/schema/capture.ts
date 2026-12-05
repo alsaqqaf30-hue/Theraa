@@ -15,7 +15,9 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   numeric,
+  smallint,
   pgEnum,
   pgTable,
   text,
@@ -27,6 +29,7 @@ import {
 import { users } from "./auth";
 import { categories, financialAccounts, transactions } from "./finance";
 import { currencies } from "./reference";
+import { membershipRole } from "./enums";
 import { tenants } from "./tenancy";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -67,6 +70,11 @@ export const captureDrafts = pgTable(
     description: text("description"),
     /** Units of base currency per 1 unit of `currency`; required to post a foreign-currency draft. */
     fxRate: numeric("fx_rate", { precision: 28, scale: 12 }),
+    /** Optional split across categories: [{categoryId, amount}] (decimal strings), sums to the draft amount (M06-F05). */
+    splits: jsonb("splits").$type<{ categoryId: string; amount: string }[]>(),
+    /** Set when the draft pays a planned commitment occurrence (M14-F09). */
+    commitmentId: uuid("commitment_id"),
+    commitmentDueDate: date("commitment_due_date"),
     transactionId: uuid("transaction_id"),
     version: integer("version").notNull().default(1),
     createdAt: ts("created_at").notNull().defaultNow(),
@@ -242,5 +250,104 @@ export const reminderRuns = pgTable(
   (t) => [
     unique("reminder_runs_once_key").on(t.userId, t.slot, t.localDate),
     index("reminder_runs_user_idx").on(t.userId, t.localDate),
+  ],
+);
+
+// ------------------------------------------------------------ Phase 3: commitments
+
+export const commitmentFrequency = pgEnum("commitment_frequency", ["once", "weekly", "monthly", "yearly"]);
+export const commitmentStatus = pgEnum("commitment_status", ["active", "paused", "cancelled"]);
+export const monthEndRule = pgEnum("month_end_rule", ["last_day", "skip"]);
+export const occurrenceStatus = pgEnum("occurrence_status", ["drafted", "paid", "skipped"]);
+
+/**
+ * A planned recurring (or one-off) bill or income: rent, school fees, salary
+ * (M02-F06, M14-F01/F02). Planned occurrences are COMPUTED, never stored as
+ * transactions; they only become money when a real transaction is posted and
+ * matched (M14-F09), so actual reports never double count.
+ */
+export const commitments = pgTable(
+  "commitments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    kind: captureKind("kind").notNull().default("expense"),
+    name: text("name").notNull(),
+    amountMinor: bigint("amount_minor", { mode: "bigint" }).notNull(),
+    currency: char("currency", { length: 3 })
+      .notNull()
+      .references(() => currencies.code),
+    categoryId: uuid("category_id"),
+    financialAccountId: uuid("financial_account_id"),
+    frequency: commitmentFrequency("frequency").notNull(),
+    interval: smallint("interval").notNull().default(1),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date"),
+    monthEndRule: monthEndRule("month_end_rule").notNull().default("last_day"),
+    status: commitmentStatus("status").notNull().default("active"),
+    createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    version: integer("version").notNull().default(1),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("commitments_id_tenant_key").on(t.id, t.tenantId),
+    check("commitments_amount_positive", sql`${t.amountMinor} > 0`),
+    check("commitments_interval", sql`${t.interval} between 1 and 24`),
+    check("commitments_name_length", sql`char_length(${t.name}) between 1 and 120`),
+    check("commitments_end_after_start", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
+    foreignKey({ name: "commitments_category_fk", columns: [t.categoryId, t.tenantId], foreignColumns: [categories.id, categories.tenantId] }),
+    foreignKey({ name: "commitments_account_fk", columns: [t.financialAccountId, t.tenantId], foreignColumns: [financialAccounts.id, financialAccounts.tenantId] }),
+  ],
+);
+
+/** Only RESOLVED occurrences are stored (drafted / paid / skipped), one per commitment and due date. */
+export const commitmentOccurrences = pgTable(
+  "commitment_occurrences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    commitmentId: uuid("commitment_id").notNull(),
+    dueDate: date("due_date").notNull(),
+    status: occurrenceStatus("status").notNull(),
+    draftId: uuid("draft_id"),
+    transactionId: uuid("transaction_id"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("commitment_occurrences_once_key").on(t.commitmentId, t.dueDate),
+    unique("commitment_occurrences_transaction_key").on(t.transactionId),
+    check("commitment_occurrences_paid_has_txn", sql`(${t.status} = 'paid') = (${t.transactionId} is not null)`),
+    foreignKey({ name: "commitment_occurrences_commitment_fk", columns: [t.commitmentId, t.tenantId], foreignColumns: [commitments.id, commitments.tenantId] }).onDelete("cascade"),
+    foreignKey({ name: "commitment_occurrences_transaction_fk", columns: [t.transactionId, t.tenantId], foreignColumns: [transactions.id, transactions.tenantId] }),
+  ],
+);
+
+// ------------------------------------------------------------ Phase 4: invitations
+
+/** Workspace invitation (M24-F01). Only a SHA-256 of the token is stored; it expires and is single-use. */
+export const workspaceInvitations = pgTable(
+  "workspace_invitations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: membershipRole("role").notNull(),
+    tokenHash: char("token_hash", { length: 64 }).notNull().unique("workspace_invitations_token_key"),
+    invitedByUserId: text("invited_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: ts("expires_at").notNull(),
+    acceptedAt: ts("accepted_at"),
+    acceptedByUserId: text("accepted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    revokedAt: ts("revoked_at"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("workspace_invitations_tenant_idx").on(t.tenantId, t.createdAt),
+    check("workspace_invitations_not_owner", sql`${t.role} <> 'owner'`),
   ],
 );

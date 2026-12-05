@@ -18,6 +18,7 @@ export const PERMISSIONS = [
   "categories:write",
   "transactions:read",
   "transactions:write",
+  "transactions:post",
   "transactions:void",
   "budgets:read",
   "budgets:write",
@@ -38,12 +39,20 @@ const READ: Permission[] = [
   "reports:read",
 ];
 
+/**
+ * Phase 4 role defaults (M24-F02..F06, F09). `transactions:write` lets a
+ * member prepare drafts; `transactions:post` is the approval that turns a
+ * draft into money, so a contributor's (staff) expense stays unposted until
+ * someone with `transactions:post` approves it (M24-F09). Membership changes
+ * stay with the owner. Personal workspaces cannot be shared (invitations are
+ * refused there), so business roles never reach an owner's personal data.
+ */
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
-  admin: PERMISSIONS.filter((p) => p !== "workspace:archive"),
-  accountant: [...READ, "accounts:write", "categories:write", "budgets:write", "transactions:write", "transactions:void", "data:export", "audit:read"],
-  manager: [...READ, "members:read", "transactions:write"],
-  contributor: ["workspace:read", "accounts:read", "categories:read", "transactions:read", "transactions:write"],
+  admin: PERMISSIONS.filter((p) => p !== "workspace:archive" && p !== "members:manage"),
+  accountant: [...READ, "accounts:write", "categories:write", "budgets:write", "transactions:write", "transactions:post", "transactions:void", "data:export", "audit:read"],
+  manager: [...READ, "members:read", "transactions:write", "transactions:post"],
+  contributor: ["workspace:read", "accounts:read", "categories:read", "transactions:write"],
   viewer: READ,
 };
 

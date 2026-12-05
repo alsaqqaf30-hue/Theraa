@@ -7,6 +7,7 @@ import { assertPermission, type WorkspaceContext } from "../authz/workspace-acce
 import { getDb, type DbExecutor } from "../db/client";
 import { captureDrafts, categories, financialAccounts, spendCheckins } from "../db/schema";
 import { conflict, notFound, validationFailed } from "../errors";
+import { markOccurrencePaid, releaseOccurrenceDraft } from "./commitments";
 import { parseAmountMinor, postCapturedTransaction, validateRate, workspaceMoneySettings } from "./ledger";
 
 /**
@@ -44,7 +45,7 @@ export interface CaptureOptions {
 }
 
 export async function captureOptions(ctx: WorkspaceContext, db: DbExecutor = getDb()): Promise<CaptureOptions> {
-  assertPermission(ctx, "transactions:read");
+  if (!ctx.permissions.has("transactions:write")) assertPermission(ctx, "transactions:read");
   const { base, timezone } = await workspaceMoneySettings(ctx, db);
   const cats = await db
     .select({ id: categories.id, kind: categories.kind, nameAr: categories.nameAr, nameEn: categories.nameEn, systemKey: categories.systemKey, parentId: categories.parentId })
@@ -123,6 +124,8 @@ export interface DraftInput {
   financialAccountId?: string | null;
   description?: string | null;
   fxRate?: string | null;
+  /** Split across categories (M06-F05): decimal amounts in the draft currency, summing to `amount`. */
+  splits?: { categoryId: string; amount: string }[] | null;
 }
 
 export interface DraftView {
@@ -138,7 +141,10 @@ export interface DraftView {
   financialAccountId: string | null;
   description: string | null;
   fxRate: string | null;
+  splits: { categoryId: string; amount: string }[] | null;
+  commitmentId: string | null;
   transactionId: string | null;
+  createdByUserId: string;
   missing: MissingField[];
   version: number;
   createdAt: string;
@@ -146,6 +152,7 @@ export interface DraftView {
 
 function toView(d: typeof captureDrafts.$inferSelect): DraftView {
   const amount = d.amountMinor !== null && d.currency && isCurrencyCode(d.currency) ? Money.ofMinor(d.amountMinor, d.currency).toDecimalString() : null;
+  const hasSplits = !!d.splits && d.splits.length > 1;
   const v = {
     id: d.id,
     channel: d.channel,
@@ -155,11 +162,14 @@ function toView(d: typeof captureDrafts.$inferSelect): DraftView {
     amountMinor: d.amountMinor,
     currency: d.currency,
     date: d.occurredOn,
-    categoryId: d.categoryId,
+    categoryId: hasSplits ? (d.categoryId ?? d.splits![0].categoryId) : d.categoryId,
     financialAccountId: d.financialAccountId,
     description: d.description,
     fxRate: d.fxRate,
+    splits: d.splits ?? null,
+    commitmentId: d.commitmentId,
     transactionId: d.transactionId,
+    createdByUserId: d.createdByUserId,
     version: d.version,
     createdAt: d.createdAt.toISOString(),
   };
@@ -184,6 +194,23 @@ async function normalizeDraft(ctx: WorkspaceContext, input: DraftInput, db: DbEx
     if (c.kind !== input.kind) throw validationFailed([{ path: ["categoryId"], message: "Category kind does not match", code: "invalid_category" }]);
   }
   out.categoryId = input.categoryId || null;
+  if (input.splits && input.splits.length > 1) {
+    if (!currency || out.amountMinor === null) throw validationFailed([{ path: ["splits"], message: "Amount and currency are required to split", code: "missing" }]);
+    let sum = 0n;
+    const clean: { categoryId: string; amount: string }[] = [];
+    for (const [i, sp] of input.splits.entries()) {
+      const minor = parseAmountMinor(sp.amount, currency as CurrencyCode, `splits.${i}.amount`);
+      sum += minor;
+      const [c] = await db.select({ kind: categories.kind }).from(categories).where(and(eq(categories.id, sp.categoryId), eq(categories.tenantId, ctx.tenantId), isNull(categories.archivedAt)));
+      if (!c || c.kind !== input.kind) throw validationFailed([{ path: ["splits", i, "categoryId"], message: "Category not found in this workspace", code: "not_found" }]);
+      clean.push({ categoryId: sp.categoryId, amount: Money.ofMinor(minor, currency as CurrencyCode).toDecimalString() });
+    }
+    if (sum !== out.amountMinor) throw validationFailed([{ path: ["splits"], message: "Split amounts must add up to the total", code: "split_mismatch" }]);
+    out.splits = clean;
+    out.categoryId = clean[0].categoryId;
+  } else {
+    out.splits = null;
+  }
   if (input.financialAccountId) {
     const [a] = await db.select({ id: financialAccounts.id }).from(financialAccounts).where(and(eq(financialAccounts.id, input.financialAccountId), eq(financialAccounts.tenantId, ctx.tenantId), isNull(financialAccounts.archivedAt)));
     if (!a) throw validationFailed([{ path: ["financialAccountId"], message: "Account not found in this workspace", code: "not_found" }]);
@@ -227,12 +254,17 @@ export async function saveDrafts(
   });
 }
 
+/**
+ * Open drafts. Members who can read transactions see all of them (to review
+ * and approve); a contributor (write without read) sees only their own.
+ */
 export async function listDrafts(ctx: WorkspaceContext, db: DbExecutor = getDb()): Promise<DraftView[]> {
-  assertPermission(ctx, "transactions:read");
+  if (!ctx.permissions.has("transactions:read")) assertPermission(ctx, "transactions:write");
+  const own = ctx.permissions.has("transactions:read") ? undefined : eq(captureDrafts.createdByUserId, ctx.userId);
   const rows = await db
     .select()
     .from(captureDrafts)
-    .where(and(eq(captureDrafts.tenantId, ctx.tenantId), eq(captureDrafts.status, "draft")))
+    .where(and(eq(captureDrafts.tenantId, ctx.tenantId), eq(captureDrafts.status, "draft"), own))
     .orderBy(desc(captureDrafts.createdAt))
     .limit(50);
   return rows.map(toView);
@@ -241,6 +273,8 @@ export async function listDrafts(ctx: WorkspaceContext, db: DbExecutor = getDb()
 async function lockDraft(tx: DbExecutor, ctx: WorkspaceContext, id: string) {
   const [d] = await tx.select().from(captureDrafts).where(and(eq(captureDrafts.id, id), eq(captureDrafts.tenantId, ctx.tenantId))).for("update");
   if (!d) throw notFound("Draft not found");
+  // A contributor (no transactions:read) can only touch their own drafts.
+  if (!ctx.permissions.has("transactions:read") && d.createdByUserId !== ctx.userId) throw notFound("Draft not found");
   return d;
 }
 
@@ -268,6 +302,7 @@ export async function discardDraft(ctx: WorkspaceContext, id: string, request?: 
     if (d.status === "posted") throw conflict("A posted draft cannot be discarded; void the transaction instead");
     if (d.status === "discarded") return toView(d);
     const [u] = await tx.update(captureDrafts).set({ status: "discarded", version: d.version + 1, updatedAt: new Date() }).where(eq(captureDrafts.id, id)).returning();
+    await releaseOccurrenceDraft(tx, id);
     await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "draft.discarded", entityType: "capture_draft", entityId: id, request });
     return toView(u);
   });
@@ -275,7 +310,7 @@ export async function discardDraft(ctx: WorkspaceContext, id: string, request?: 
 
 /** The explicit, separate posting step. Posting the same draft twice returns the first result. */
 export async function postDraft(ctx: WorkspaceContext, id: string, request?: RequestMeta) {
-  assertPermission(ctx, "transactions:write");
+  assertPermission(ctx, "transactions:post");
   return getDb().transaction(async (tx) => {
     const d = await lockDraft(tx, ctx, id);
     if (d.status === "posted") return toView(d);
@@ -288,13 +323,15 @@ export async function postDraft(ctx: WorkspaceContext, id: string, request?: Req
       amountMinor: d.amountMinor!,
       currency: d.currency as CurrencyCode,
       occurredOn: d.occurredOn!,
-      categoryId: d.categoryId!,
+      categoryId: d.categoryId,
+      splits: d.splits && d.splits.length > 1 ? d.splits.map((sp) => ({ categoryId: sp.categoryId, amountMinor: parseAmountMinor(sp.amount, d.currency as CurrencyCode) })) : null,
       financialAccountId: d.financialAccountId!,
       description: d.description,
       fxRate: d.fxRate,
       channel: d.channel,
     });
     const [u] = await tx.update(captureDrafts).set({ status: "posted", transactionId, version: d.version + 1, updatedAt: new Date() }).where(eq(captureDrafts.id, id)).returning();
+    if (d.commitmentId && d.commitmentDueDate) await markOccurrencePaid(tx, ctx, d.commitmentId, d.commitmentDueDate, transactionId);
     await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "draft.posted", entityType: "capture_draft", entityId: id, metadata: { transactionId, channel: d.channel }, request });
     return toView(u);
   });

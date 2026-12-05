@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, MessageCircle, PiggyBank, Briefcase, FolderTree, Home, Layers, Menu, ReceiptText, Settings2, User, Wallet, X } from "lucide-react";
+import { BarChart3, CalendarClock, MessageCircle, Users, PiggyBank, Briefcase, FolderTree, Home, Layers, Menu, ReceiptText, Settings2, User, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -27,9 +27,11 @@ function navFor(active: ActiveScope, t: ShellT): NavItem[] {
       { href: `${base}/transactions`, label: t.nav.transactions, icon: ReceiptText },
       { href: `${base}/assistant`, label: t.nav.assistant, icon: MessageCircle },
       { href: `${base}/budgets`, label: t.nav.budgets, icon: PiggyBank },
+      { href: `${base}/commitments`, label: t.nav.commitments, icon: CalendarClock },
       { href: `${base}/accounts`, label: t.nav.accounts, icon: Wallet },
       { href: `${base}/reports`, label: t.nav.reports, icon: BarChart3 },
       { href: `${base}/categories`, label: t.nav.categories, icon: FolderTree },
+      ...(active.workspace.kind === "business" ? [{ href: `${base}/members`, label: t.nav.members, icon: Users }] : []),
       { href: `${base}/settings`, label: t.nav.workspaceSettings, icon: Settings2 },
     ];
   }

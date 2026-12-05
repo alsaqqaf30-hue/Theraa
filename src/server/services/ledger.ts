@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, like, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, like, lte, sql } from "drizzle-orm";
 import { DecimalFormatError, Money, PrecisionError, isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import { convert } from "@/lib/money/exchange";
 import { recordAudit, type RequestMeta } from "../audit/audit";
@@ -57,7 +57,7 @@ export function validateRate(rate: string | null | undefined): string {
   return rate.trim();
 }
 
-async function systemLedger(tx: DbExecutor, tenantId: string, key: string) {
+export async function systemLedger(tx: DbExecutor, tenantId: string, key: string) {
   const [row] = await tx
     .select({ id: ledgerAccounts.id, code: ledgerAccounts.code })
     .from(ledgerAccounts)
@@ -67,7 +67,7 @@ async function systemLedger(tx: DbExecutor, tenantId: string, key: string) {
 }
 
 /** Converts `amountMinor` of `currency` into the base currency, writing a manual FX snapshot when needed. */
-async function functionalOf(
+export async function functionalOf(
   tx: DbExecutor,
   ctx: WorkspaceContext,
   base: CurrencyCode,
@@ -95,7 +95,7 @@ async function functionalOf(
   return { functional, snapshotId: snap.id };
 }
 
-interface LineInput {
+export interface LineInput {
   ledgerAccountId: string;
   direction: "debit" | "credit";
   amountMinor: bigint;
@@ -105,8 +105,8 @@ interface LineInput {
   categoryId?: string | null;
 }
 
-interface PostInput {
-  kind: "expense" | "income" | "opening_balance";
+export interface PostInput {
+  kind: "expense" | "income" | "opening_balance" | "transfer" | "refund";
   occurredOn: string;
   description: string | null;
   amountMinor: bigint;
@@ -115,10 +115,53 @@ interface PostInput {
   sourceMeta: Record<string, unknown>;
   idempotencyKey: string;
   lines: LineInput[];
+  reversesTransactionId?: string | null;
+}
+
+/**
+ * Rounding across several foreign-currency lines can leave the functional
+ * (base-currency) sides a few fils apart. The difference is booked explicitly
+ * to FX gain/loss in the base currency, never hidden in another line.
+ */
+export async function balanceWithFx(tx: DbExecutor, ctx: WorkspaceContext, base: string, lines: LineInput[]): Promise<LineInput[]> {
+  let diff = 0n;
+  for (const l of lines) diff += l.direction === "debit" ? l.functionalMinor : -l.functionalMinor;
+  if (diff === 0n) return lines;
+  const key = diff < 0n ? "fx_loss" : "fx_gain";
+  const acct = await systemLedger(tx, ctx.tenantId, key);
+  const amt = diff < 0n ? -diff : diff;
+  return [...lines, { ledgerAccountId: acct.id, direction: diff < 0n ? "debit" : "credit", amountMinor: amt, currency: base, functionalMinor: amt, snapshotId: null }];
+}
+
+/** Inserts one journal entry (header + lines) for an existing transaction. */
+export async function insertEntry(
+  tx: DbExecutor,
+  ctx: WorkspaceContext,
+  e: { transactionId: string; sourceId: string; date: string; description: string | null; lines: LineInput[]; reversalOfEntryId?: string | null },
+) {
+  const [je] = await tx
+    .insert(journalEntries)
+    .values({ tenantId: ctx.tenantId, transactionId: e.transactionId, sourceId: e.sourceId, entryDate: e.date, postedByUserId: ctx.userId, description: e.description?.slice(0, 200) ?? null, reversalOfEntryId: e.reversalOfEntryId ?? null })
+    .returning({ id: journalEntries.id });
+  await tx.insert(journalEntryLines).values(
+    e.lines.map((l, i) => ({
+      journalEntryId: je.id,
+      tenantId: ctx.tenantId,
+      lineNo: i + 1,
+      ledgerAccountId: l.ledgerAccountId,
+      direction: l.direction,
+      amountMinor: l.amountMinor,
+      currency: l.currency,
+      functionalAmountMinor: l.functionalMinor,
+      exchangeRateSnapshotId: l.snapshotId,
+      categoryId: l.categoryId ?? null,
+    })),
+  );
+  return je.id;
 }
 
 /** Writes source + posted transaction + balanced journal entry. The DB re-validates balance and FX at COMMIT. */
-async function postTransaction(tx: DbExecutor, ctx: WorkspaceContext, p: PostInput) {
+export async function postTransaction(tx: DbExecutor, ctx: WorkspaceContext, p: PostInput) {
   const [src] = await tx
     .insert(transactionSources)
     .values({ tenantId: ctx.tenantId, sourceType: p.sourceType, capturedByUserId: ctx.userId, idempotencyKey: p.idempotencyKey, metadata: p.sourceMeta })
@@ -135,28 +178,43 @@ async function postTransaction(tx: DbExecutor, ctx: WorkspaceContext, p: PostInp
       currency: p.currency,
       sourceId: src.id,
       idempotencyKey: p.idempotencyKey,
+      reversesTransactionId: p.reversesTransactionId ?? null,
       createdByUserId: ctx.userId,
     })
     .returning({ id: transactions.id });
-  const [je] = await tx
-    .insert(journalEntries)
-    .values({ tenantId: ctx.tenantId, transactionId: t.id, sourceId: src.id, entryDate: p.occurredOn, postedByUserId: ctx.userId, description: p.description })
-    .returning({ id: journalEntries.id });
-  await tx.insert(journalEntryLines).values(
-    p.lines.map((l, i) => ({
-      journalEntryId: je.id,
-      tenantId: ctx.tenantId,
-      lineNo: i + 1,
+  const journalEntryId = await insertEntry(tx, ctx, { transactionId: t.id, sourceId: src.id, date: p.occurredOn, description: p.description, lines: p.lines });
+  return { transactionId: t.id, journalEntryId };
+}
+
+/** Posts the mirror image of `entryId` and marks it reversed (used by void and edit). */
+export async function reverseEntry(tx: DbExecutor, ctx: WorkspaceContext, t: { id: string; sourceId: string }, entryId: string, date: string, description: string) {
+  const lines = await tx.select().from(journalEntryLines).where(eq(journalEntryLines.journalEntryId, entryId)).orderBy(asc(journalEntryLines.lineNo));
+  await insertEntry(tx, ctx, {
+    transactionId: t.id,
+    sourceId: t.sourceId,
+    date,
+    description,
+    reversalOfEntryId: entryId,
+    lines: lines.map((l) => ({
       ledgerAccountId: l.ledgerAccountId,
-      direction: l.direction,
+      direction: l.direction === "debit" ? "credit" : "debit",
       amountMinor: l.amountMinor,
       currency: l.currency,
-      functionalAmountMinor: l.functionalMinor,
-      exchangeRateSnapshotId: l.snapshotId,
-      categoryId: l.categoryId ?? null,
+      functionalMinor: l.functionalAmountMinor,
+      snapshotId: l.exchangeRateSnapshotId,
+      categoryId: l.categoryId,
     })),
-  );
-  return { transactionId: t.id, journalEntryId: je.id };
+  });
+  await tx.update(journalEntries).set({ status: "reversed" }).where(eq(journalEntries.id, entryId));
+}
+
+/** The one live (posted, not a reversal) entry of a transaction. */
+export async function liveEntry(tx: DbExecutor, ctx: WorkspaceContext, transactionId: string) {
+  const [entry] = await tx
+    .select()
+    .from(journalEntries)
+    .where(and(eq(journalEntries.transactionId, transactionId), eq(journalEntries.tenantId, ctx.tenantId), eq(journalEntries.status, "posted"), isNull(journalEntries.reversalOfEntryId)));
+  return entry ?? null;
 }
 
 // ------------------------------------------------------------------ accounts
@@ -293,50 +351,76 @@ export interface PostableDraft {
   amountMinor: bigint;
   currency: CurrencyCode;
   occurredOn: string;
-  categoryId: string;
+  /** Single category, or `splits` (minor units in `currency`, summing to amountMinor). */
+  categoryId: string | null;
+  splits?: { categoryId: string; amountMinor: bigint }[] | null;
   financialAccountId: string;
   description: string | null;
   fxRate: string | null;
   channel: string;
 }
 
-/**
- * Posts one complete draft as an expense (DR expense / CR account) or income
- * (DR account / CR income). The account line is in the account currency,
- * which must be the draft currency or the base currency.
- */
-export async function postCapturedTransaction(tx: DbExecutor, ctx: WorkspaceContext, d: PostableDraft) {
-  assertPermission(ctx, "transactions:write");
-  const { base } = await workspaceMoneySettings(ctx, tx);
+async function assertCategory(tx: DbExecutor, ctx: WorkspaceContext, categoryId: string, kind: "expense" | "income", path = "categoryId") {
   const [cat] = await tx
     .select({ kind: categories.kind, archivedAt: categories.archivedAt })
     .from(categories)
-    .where(and(eq(categories.id, d.categoryId), eq(categories.tenantId, ctx.tenantId)));
-  if (!cat || cat.archivedAt) throw invalid("categoryId", "Category not found in this workspace", "not_found");
-  if (cat.kind !== d.kind) throw invalid("categoryId", `Choose a ${d.kind} category`, "invalid_category");
+    .where(and(eq(categories.id, categoryId), eq(categories.tenantId, ctx.tenantId)));
+  if (!cat || cat.archivedAt) throw invalid(path, "Category not found in this workspace", "not_found");
+  if (cat.kind !== kind) throw invalid(path, `Choose a ${kind} category`, "invalid_category");
+}
+
+export async function accountForPosting(tx: DbExecutor, ctx: WorkspaceContext, id: string, path = "financialAccountId") {
   const [acc] = await tx
-    .select({ ledgerAccountId: financialAccounts.ledgerAccountId, currency: financialAccounts.currency, archivedAt: financialAccounts.archivedAt })
+    .select({ id: financialAccounts.id, ledgerAccountId: financialAccounts.ledgerAccountId, currency: financialAccounts.currency, archivedAt: financialAccounts.archivedAt, name: financialAccounts.name })
     .from(financialAccounts)
-    .where(and(eq(financialAccounts.id, d.financialAccountId), eq(financialAccounts.tenantId, ctx.tenantId)));
-  if (!acc || acc.archivedAt) throw invalid("financialAccountId", "Account not found in this workspace", "not_found");
+    .where(and(eq(financialAccounts.id, id), eq(financialAccounts.tenantId, ctx.tenantId)));
+  if (!acc || acc.archivedAt) throw invalid(path, "Account not found in this workspace", "not_found");
+  return acc;
+}
+
+/**
+ * Journal lines for an expense (DR expense per category / CR account) or an
+ * income (DR account / CR income per category). The account line is in the
+ * account currency, which must be the entry currency or the base currency.
+ */
+export async function buildCaptureLines(tx: DbExecutor, ctx: WorkspaceContext, d: Omit<PostableDraft, "id" | "channel" | "occurredOn" | "description">) {
+  const { base } = await workspaceMoneySettings(ctx, tx);
+  const parts = d.splits && d.splits.length > 0 ? d.splits : d.categoryId ? [{ categoryId: d.categoryId, amountMinor: d.amountMinor }] : [];
+  if (parts.length === 0) throw invalid("categoryId", "category is required to post", "missing");
+  if (parts.length > 20) throw invalid("splits", "At most 20 split lines", "too_big");
+  const total = parts.reduce((a, p) => a + p.amountMinor, 0n);
+  if (total !== d.amountMinor) throw invalid("splits", "Split amounts must add up to the total", "split_mismatch");
+  if (parts.some((p) => p.amountMinor <= 0n)) throw invalid("splits", "Each split must be positive", "too_small");
+  for (const p of parts) await assertCategory(tx, ctx, p.categoryId, d.kind, parts.length > 1 ? "splits" : "categoryId");
+  const acc = await accountForPosting(tx, ctx, d.financialAccountId);
   if (acc.currency !== d.currency && acc.currency !== base) {
     throw invalid("financialAccountId", `This ${acc.currency} account cannot pay a ${d.currency} amount; choose a ${d.currency} or ${base} account`, "currency_mismatch");
   }
-  const { functional, snapshotId } = await functionalOf(tx, ctx, base, d.currency, d.amountMinor, d.fxRate);
+  const total$ = await functionalOf(tx, ctx, base, d.currency, d.amountMinor, d.fxRate);
   const pnl = await systemLedger(tx, ctx.tenantId, d.kind === "expense" ? "expense" : "income");
-  const categoryLine: LineInput = {
+  const catSide = d.kind === "expense" ? "debit" : "credit";
+  const accSide = d.kind === "expense" ? "credit" : "debit";
+  const lines: LineInput[] = parts.map((p) => ({
     ledgerAccountId: pnl.id,
-    direction: d.kind === "expense" ? "debit" : "credit",
-    amountMinor: d.amountMinor,
+    direction: catSide,
+    amountMinor: p.amountMinor,
     currency: d.currency,
-    functionalMinor: functional,
-    snapshotId,
-    categoryId: d.categoryId,
-  };
-  const accountLine: LineInput =
+    functionalMinor: d.currency === base ? p.amountMinor : convert(Money.ofMinor(p.amountMinor, d.currency), base, d.fxRate!).amountMinor,
+    snapshotId: total$.snapshotId,
+    categoryId: p.categoryId,
+  }));
+  lines.push(
     acc.currency === d.currency
-      ? { ledgerAccountId: acc.ledgerAccountId, direction: d.kind === "expense" ? "credit" : "debit", amountMinor: d.amountMinor, currency: d.currency, functionalMinor: functional, snapshotId }
-      : { ledgerAccountId: acc.ledgerAccountId, direction: d.kind === "expense" ? "credit" : "debit", amountMinor: functional, currency: base, functionalMinor: functional, snapshotId: null };
+      ? { ledgerAccountId: acc.ledgerAccountId, direction: accSide, amountMinor: d.amountMinor, currency: d.currency, functionalMinor: total$.functional, snapshotId: total$.snapshotId }
+      : { ledgerAccountId: acc.ledgerAccountId, direction: accSide, amountMinor: total$.functional, currency: base, functionalMinor: total$.functional, snapshotId: null },
+  );
+  return balanceWithFx(tx, ctx, base, lines);
+}
+
+/** Posts one complete draft (single category or split, M06-F05). */
+export async function postCapturedTransaction(tx: DbExecutor, ctx: WorkspaceContext, d: PostableDraft) {
+  assertPermission(ctx, "transactions:post");
+  const lines = await buildCaptureLines(tx, ctx, d);
   return postTransaction(tx, ctx, {
     kind: d.kind,
     occurredOn: d.occurredOn,
@@ -346,48 +430,34 @@ export async function postCapturedTransaction(tx: DbExecutor, ctx: WorkspaceCont
     sourceType: d.channel.startsWith("whatsapp") ? "whatsapp" : "manual",
     sourceMeta: { channel: d.channel, draftId: d.id },
     idempotencyKey: `draft:${d.id}`,
-    lines: [categoryLine, accountLine],
+    lines,
   });
+}
+
+const todayOf = async (ctx: WorkspaceContext, tx: DbExecutor) => new Intl.DateTimeFormat("en-CA", { timeZone: (await workspaceMoneySettings(ctx, tx)).timezone }).format(new Date());
+
+async function lockTxn(tx: DbExecutor, ctx: WorkspaceContext, id: string) {
+  const [t] = await tx.select().from(transactions).where(and(eq(transactions.id, id), eq(transactions.tenantId, ctx.tenantId))).for("update");
+  if (!t) throw notFound("Transaction not found");
+  return t;
 }
 
 /** Voids a posted transaction once, with a reason, by posting a reversing entry (M06-F08). */
 export async function voidTransaction(ctx: WorkspaceContext, transactionId: string, reason: string, request?: RequestMeta) {
   assertPermission(ctx, "transactions:void");
   return getDb().transaction(async (tx) => {
-    const [t] = await tx
-      .select()
-      .from(transactions)
-      .where(and(eq(transactions.id, transactionId), eq(transactions.tenantId, ctx.tenantId)))
-      .for("update");
-    if (!t) throw notFound("Transaction not found");
+    const t = await lockTxn(tx, ctx, transactionId);
     if (t.status === "void") throw conflict("Transaction is already void");
     if (t.status !== "posted" || t.kind === "opening_balance") throw conflict("Only posted entries can be voided here");
-    const [entry] = await tx
-      .select()
-      .from(journalEntries)
-      .where(and(eq(journalEntries.transactionId, t.id), eq(journalEntries.tenantId, ctx.tenantId), eq(journalEntries.status, "posted"), isNull(journalEntries.reversalOfEntryId)));
+    const [refund] = await tx
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(and(eq(transactions.tenantId, ctx.tenantId), eq(transactions.reversesTransactionId, t.id), eq(transactions.kind, "refund"), inArray(transactions.status, ["posted", "reconciled"])))
+      .limit(1);
+    if (refund) throw conflict("Void the refunds of this expense first");
+    const entry = await liveEntry(tx, ctx, t.id);
     if (!entry) throw conflict("Nothing to reverse");
-    const lines = await tx.select().from(journalEntryLines).where(eq(journalEntryLines.journalEntryId, entry.id)).orderBy(asc(journalEntryLines.lineNo));
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: (await workspaceMoneySettings(ctx, tx)).timezone }).format(new Date());
-    const [rev] = await tx
-      .insert(journalEntries)
-      .values({ tenantId: ctx.tenantId, transactionId: t.id, sourceId: t.sourceId, entryDate: today, postedByUserId: ctx.userId, description: `void: ${reason}`.slice(0, 200), reversalOfEntryId: entry.id })
-      .returning({ id: journalEntries.id });
-    await tx.insert(journalEntryLines).values(
-      lines.map((l) => ({
-        journalEntryId: rev.id,
-        tenantId: ctx.tenantId,
-        lineNo: l.lineNo,
-        ledgerAccountId: l.ledgerAccountId,
-        direction: l.direction === "debit" ? ("credit" as const) : ("debit" as const),
-        amountMinor: l.amountMinor,
-        currency: l.currency,
-        functionalAmountMinor: l.functionalAmountMinor,
-        exchangeRateSnapshotId: l.exchangeRateSnapshotId,
-        categoryId: l.categoryId,
-      })),
-    );
-    await tx.update(journalEntries).set({ status: "reversed" }).where(eq(journalEntries.id, entry.id));
+    await reverseEntry(tx, ctx, t, entry.id, await todayOf(ctx, tx), `void: ${reason}`);
     await tx
       .update(transactions)
       .set({ status: "void", voidedAt: new Date(), voidReason: reason, version: sql`${transactions.version} + 1`, updatedAt: new Date() })
@@ -397,70 +467,9 @@ export async function voidTransaction(ctx: WorkspaceContext, transactionId: stri
   });
 }
 
+export { lockTxn, todayOf, assertCategory };
+
 // ------------------------------------------------------------------- reading
-
-export interface TransactionRow {
-  id: string;
-  kind: string;
-  status: string;
-  date: string;
-  description: string | null;
-  amountMinor: bigint;
-  currency: string;
-  categoryId: string | null;
-  categoryNameAr: string | null;
-  categoryNameEn: string | null;
-  accountName: string | null;
-  channel: string | null;
-}
-
-export async function listTransactions(ctx: WorkspaceContext, opts: { from?: string; to?: string; limit?: number } = {}, db: DbExecutor = getDb()): Promise<TransactionRow[]> {
-  assertPermission(ctx, "transactions:read");
-  const conds = [eq(transactions.tenantId, ctx.tenantId), inArray(transactions.kind, ["expense", "income"])];
-  if (opts.from) conds.push(gte(transactions.occurredAt, new Date(`${opts.from}T00:00:00Z`)));
-  if (opts.to) conds.push(lte(transactions.occurredAt, new Date(`${opts.to}T23:59:59Z`)));
-  const rows = await db
-    .select({ t: transactions, meta: transactionSources.metadata })
-    .from(transactions)
-    .innerJoin(transactionSources, and(eq(transactionSources.id, transactions.sourceId), eq(transactionSources.tenantId, transactions.tenantId)))
-    .where(and(...conds))
-    .orderBy(desc(transactions.occurredAt), desc(transactions.createdAt))
-    .limit(opts.limit ?? 100);
-  if (rows.length === 0) return [];
-  const ids = rows.map((r) => r.t.id);
-  const lines = await db
-    .select({
-      transactionId: journalEntries.transactionId,
-      categoryId: journalEntryLines.categoryId,
-      catAr: categories.nameAr,
-      catEn: categories.nameEn,
-      accountName: financialAccounts.name,
-    })
-    .from(journalEntryLines)
-    .innerJoin(journalEntries, and(eq(journalEntries.id, journalEntryLines.journalEntryId), eq(journalEntries.tenantId, journalEntryLines.tenantId)))
-    .leftJoin(categories, and(eq(categories.id, journalEntryLines.categoryId), eq(categories.tenantId, journalEntryLines.tenantId)))
-    .leftJoin(financialAccounts, and(eq(financialAccounts.ledgerAccountId, journalEntryLines.ledgerAccountId), eq(financialAccounts.tenantId, journalEntryLines.tenantId)))
-    .where(and(eq(journalEntryLines.tenantId, ctx.tenantId), inArray(journalEntries.transactionId, ids), isNull(journalEntries.reversalOfEntryId)));
-  return rows.map(({ t, meta }) => {
-    const mine = lines.filter((l) => l.transactionId === t.id);
-    const cat = mine.find((l) => l.categoryId);
-    const acc = mine.find((l) => l.accountName);
-    return {
-      id: t.id,
-      kind: t.kind,
-      status: t.status,
-      date: t.occurredAt.toISOString().slice(0, 10),
-      description: t.description,
-      amountMinor: t.amountMinor,
-      currency: t.currency,
-      categoryId: cat?.categoryId ?? null,
-      categoryNameAr: cat?.catAr ?? null,
-      categoryNameEn: cat?.catEn ?? null,
-      accountName: acc?.accountName ?? null,
-      channel: (meta as { channel?: string })?.channel ?? null,
-    };
-  });
-}
 
 export interface CategoryTotal {
   categoryId: string;

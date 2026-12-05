@@ -9,6 +9,11 @@ import { fmt, type Dictionary } from "@/lib/i18n";
 import { useSpeech, type SpeechError } from "./useSpeech";
 
 export type P5 = Dictionary["p5"];
+export type Ops = Dictionary["ops"];
+export interface SplitLine {
+  categoryId: string;
+  amount: string;
+}
 
 export interface CaptureItem {
   kind: "expense" | "income";
@@ -19,6 +24,7 @@ export interface CaptureItem {
   financialAccountId: string | null;
   description: string | null;
   fxRate?: string | null;
+  splits?: SplitLine[] | null;
   warnings?: string[];
   missing?: string[];
 }
@@ -35,10 +41,24 @@ function missingOf(i: CaptureItem) {
   if (!i.amount) m.push("amount");
   if (!i.currency) m.push("currency");
   if (!i.date) m.push("date");
-  if (!i.categoryId) m.push("category");
+  if (!i.categoryId && !(i.splits && i.splits.length > 1 && i.splits.every((x) => x.categoryId && x.amount))) m.push("category");
   if (!i.financialAccountId) m.push("account");
   return m;
 }
+
+/** Decimal string → thousandths (exact; display hint only, the server re-validates). */
+const milli = (s: string | null | undefined) => {
+  const m = /^\s*(\d{1,13})(?:[.,](\d{1,3}))?\s*$/.exec(s ?? "");
+  return m ? BigInt(m[1]) * 1000n + BigInt((m[2] ?? "").padEnd(3, "0")) : null;
+};
+const fromMilli = (v: bigint) => {
+  const neg = v < 0n;
+  const a = neg ? -v : v;
+  const frac = (a % 1000n).toString().padStart(3, "0").replace(/0+$/, "");
+  return `${neg ? "-" : ""}${a / 1000n}${frac ? `.${frac}` : ""}`;
+};
+
+const cleanSplits = (i: CaptureItem) => (i.splits && i.splits.length > 1 ? i.splits.filter((x) => x.categoryId || x.amount) : null);
 
 const clean = (i: CaptureItem) => ({
   kind: i.kind,
@@ -49,14 +69,79 @@ const clean = (i: CaptureItem) => ({
   financialAccountId: i.financialAccountId || null,
   description: i.description || null,
   fxRate: i.currency && i.currency !== undefined && i.fxRate ? i.fxRate : null,
+  splits: cleanSplits(i),
 });
+
+/** Split editor (M06-F05): lines must add up to the total; the server checks it again. */
+function SplitEditor({ ops, item, cats, set, idPrefix }: { ops: Ops; item: CaptureItem; cats: CaptureOptionsView["categories"]; set: (p: Partial<CaptureItem>) => void; idPrefix: string }) {
+  const lines = item.splits ?? [];
+  const on = lines.length > 1;
+  const total = milli(item.amount);
+  const used = lines.reduce((a, l) => a + (milli(l.amount) ?? 0n), 0n);
+  const update = (i: number, patch: Partial<SplitLine>) => set({ splits: lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  return (
+    <div className="space-y-2" data-testid="split-editor">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) =>
+            set(
+              e.target.checked
+                ? { splits: [{ categoryId: item.categoryId ?? "", amount: item.amount ?? "" }, { categoryId: "", amount: "" }] }
+                : { splits: null, categoryId: lines[0]?.categoryId || item.categoryId },
+            )
+          }
+          data-testid="split-toggle"
+        />
+        {ops.split.toggle}
+      </label>
+      {on && (
+        <>
+          {lines.map((l, i) => (
+            <div key={i} className="flex flex-wrap items-end gap-2" data-testid="split-line">
+              <div className="min-w-40 flex-1">
+                <label className="field-label" htmlFor={`${idPrefix}-sc-${i}`}>{fmt(ops.split.line, { n: String(i + 1) })}</label>
+                <select id={`${idPrefix}-sc-${i}`} className="field-input appearance-auto" value={l.categoryId} onChange={(e) => update(i, { categoryId: e.target.value })} data-testid="split-category">
+                  <option value="">—</option>
+                  {cats.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </div>
+              <input aria-label={`${fmt(ops.split.line, { n: String(i + 1) })} amount`} className="field-input tabular w-28 text-start" dir="ltr" inputMode="decimal" value={l.amount} onChange={(e) => update(i, { amount: e.target.value })} data-testid="split-amount" />
+              {lines.length > 2 && (
+                <button type="button" className="btn-ghost min-h-9 px-2 text-xs" onClick={() => set({ splits: lines.filter((_, j) => j !== i) })} aria-label={ops.split.remove}>
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              )}
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            {lines.length < 20 && (
+              <button type="button" className="btn-ghost min-h-9 px-2 text-xs" onClick={() => set({ splits: [...lines, { categoryId: "", amount: "" }] })} data-testid="split-add">
+                + {ops.split.add}
+              </button>
+            )}
+            {total !== null && (
+              <span className={total - used === 0n ? "text-success" : "text-danger"} data-testid="split-remaining">
+                {fmt(ops.split.remaining, { amount: fromMilli(total - used) })}
+              </span>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function speechMessage(t: P5, e: SpeechError) {
   return { denied: t.capture.micDenied, network: t.capture.micNetwork, unsupported: t.capture.micUnsupported, no_speech: t.capture.micNoSpeech, error: t.capture.micError }[e];
 }
 
 /** One editable item. Every field the parser filled can be changed; missing ones are flagged. */
-export function ItemEditor({ t, item, options, onChange, idPrefix }: { t: P5; item: CaptureItem; options: CaptureOptionsView; onChange: (i: CaptureItem) => void; idPrefix: string }) {
+export function ItemEditor({ t, ops, item, options, onChange, idPrefix, lockKindCurrency = false }: { t: P5; ops?: Ops; item: CaptureItem; options: CaptureOptionsView; onChange: (i: CaptureItem) => void; idPrefix: string; lockKindCurrency?: boolean }) {
+  const splitting = !!item.splits && item.splits.length > 1;
   const set = (patch: Partial<CaptureItem>) => onChange({ ...item, ...patch });
   const cats = options.categories.filter((c) => c.kind === item.kind);
   const missing = missingOf(item);
@@ -67,7 +152,7 @@ export function ItemEditor({ t, item, options, onChange, idPrefix }: { t: P5; it
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div>
           <label className="field-label" htmlFor={id("kind")}>{t.fields.kind}</label>
-          <select id={id("kind")} className="field-input appearance-auto" value={item.kind} onChange={(e) => set({ kind: e.target.value as CaptureItem["kind"], categoryId: null })} data-testid="field-kind">
+          <select id={id("kind")} className="field-input appearance-auto" disabled={lockKindCurrency} value={item.kind} onChange={(e) => set({ kind: e.target.value as CaptureItem["kind"], categoryId: null })} data-testid="field-kind">
             <option value="expense">{t.kinds.expense}</option>
             <option value="income">{t.kinds.income}</option>
           </select>
@@ -78,7 +163,7 @@ export function ItemEditor({ t, item, options, onChange, idPrefix }: { t: P5; it
         </div>
         <div>
           <label className="field-label" htmlFor={id("currency")}>{t.fields.currency}</label>
-          <select id={id("currency")} className="field-input appearance-auto" value={item.currency ?? ""} onChange={(e) => set({ currency: e.target.value || null })} data-testid="field-currency">
+          <select id={id("currency")} className="field-input appearance-auto" disabled={lockKindCurrency} value={item.currency ?? ""} onChange={(e) => set({ currency: e.target.value || null })} data-testid="field-currency">
             <option value="">{t.fields.choose}</option>
             {options.currencies.map((c) => (
               <option key={c} value={c}>{c}</option>
@@ -93,7 +178,7 @@ export function ItemEditor({ t, item, options, onChange, idPrefix }: { t: P5; it
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <label className="field-label" htmlFor={id("category")}>{t.fields.category}</label>
-          <select id={id("category")} className="field-input appearance-auto" value={item.categoryId ?? ""} onChange={(e) => set({ categoryId: e.target.value || null })} data-testid="field-category">
+          <select id={id("category")} className="field-input appearance-auto" disabled={splitting} value={item.categoryId ?? ""} onChange={(e) => set({ categoryId: e.target.value || null })} data-testid="field-category">
             <option value="">{t.fields.choose}</option>
             {cats.map((c) => (
               <option key={c.id} value={c.id}>{c.label}</option>
@@ -114,6 +199,7 @@ export function ItemEditor({ t, item, options, onChange, idPrefix }: { t: P5; it
           <input id={id("desc")} className="field-input" maxLength={200} value={item.description ?? ""} onChange={(e) => set({ description: e.target.value })} data-testid="field-description" />
         </div>
       </div>
+      {ops && <SplitEditor ops={ops} item={item} cats={cats} set={set} idPrefix={idPrefix} />}
       {foreign && (
         <div className="max-w-xs">
           <label className="field-label" htmlFor={id("fx")}>{fmt(t.fields.fxRate, { currency: item.currency! })}</label>
@@ -137,8 +223,8 @@ export function ItemEditor({ t, item, options, onChange, idPrefix }: { t: P5; it
 }
 
 /** Editable preview list + "confirm and save as draft". Nothing is saved before the button. */
-export function PreviewList({ t, workspaceId, items, setItems, options, channel, onSaved }: {
-  t: P5; workspaceId: string; items: CaptureItem[]; setItems: (i: CaptureItem[]) => void; options: CaptureOptionsView; channel: "manual" | "voice" | "chat"; onSaved?: () => void;
+export function PreviewList({ t, ops, workspaceId, items, setItems, options, channel, onSaved }: {
+  t: P5; ops?: Ops; workspaceId: string; items: CaptureItem[]; setItems: (i: CaptureItem[]) => void; options: CaptureOptionsView; channel: "manual" | "voice" | "chat"; onSaved?: () => void;
 }) {
   const router = useRouter();
   const [eventKey] = useState(() => crypto.randomUUID());
@@ -175,7 +261,7 @@ export function PreviewList({ t, workspaceId, items, setItems, options, channel,
                 <X className="size-4" aria-hidden />
               </button>
             </div>
-            <ItemEditor t={t} item={it} options={options} idPrefix={`pv-${idx}`} onChange={(n) => setItems(items.map((x, i) => (i === idx ? n : x)))} />
+            <ItemEditor t={t} ops={ops} item={it} options={options} idPrefix={`pv-${idx}`} onChange={(n) => setItems(items.map((x, i) => (i === idx ? n : x)))} />
           </li>
         ))}
       </ol>
@@ -187,7 +273,7 @@ export function PreviewList({ t, workspaceId, items, setItems, options, channel,
 }
 
 /** Typed text and the microphone feed the SAME preview endpoint. */
-export function CaptureComposer({ t, workspaceId, options, initialText }: { t: P5; workspaceId: string; options: CaptureOptionsView; initialText?: string }) {
+export function CaptureComposer({ t, ops, workspaceId, options, initialText }: { t: P5; ops?: Ops; workspaceId: string; options: CaptureOptionsView; initialText?: string }) {
   const [text, setText] = useState(initialText ?? "");
   const [items, setItems] = useState<CaptureItem[]>([]);
   const [channel, setChannel] = useState<"manual" | "voice">("manual");
@@ -271,7 +357,7 @@ export function CaptureComposer({ t, workspaceId, options, initialText }: { t: P
       {speech.error && <FormError message={speechMessage(t, speech.error)} />}
       <FormError message={error} />
       {savedNote && <p className="text-sm text-success" role="status" data-testid="drafts-saved">{t.capture.saved}</p>}
-      <PreviewList t={t} workspaceId={workspaceId} items={items} setItems={setItems} options={options} channel={channel} onSaved={() => { setText(""); setSavedNote(true); }} />
+      <PreviewList t={t} ops={ops} workspaceId={workspaceId} items={items} setItems={setItems} options={options} channel={channel} onSaved={() => { setText(""); setSavedNote(true); }} />
       <p className="text-xs text-muted">{t.capture.voicePrivacy}</p>
     </section>
   );
@@ -283,7 +369,7 @@ export interface DraftCardData extends CaptureItem {
   version: number;
 }
 
-export function DraftCard({ t, workspaceId, draft, options, label }: { t: P5; workspaceId: string; draft: DraftCardData; options: CaptureOptionsView; label: string }) {
+export function DraftCard({ t, ops, workspaceId, draft, options, label, canPost = true }: { t: P5; ops?: Ops; workspaceId: string; draft: DraftCardData; options: CaptureOptionsView; label: string; canPost?: boolean }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [item, setItem] = useState<CaptureItem>(draft);
@@ -319,15 +405,19 @@ export function DraftCard({ t, workspaceId, draft, options, label }: { t: P5; wo
           <button type="button" className="btn-ghost min-h-9 px-2 text-xs text-danger" disabled={pending} onClick={() => run(() => api(`/workspaces/${workspaceId}/drafts/${draft.id}`, { method: "DELETE" }))} data-testid="draft-discard">
             <Trash2 className="size-3.5" aria-hidden /> {t.drafts.discard}
           </button>
-          <button type="button" className="btn-primary min-h-9 px-3 text-xs" disabled={pending || missing.length > 0 || editing} onClick={() => run(() => api(`/workspaces/${workspaceId}/drafts/${draft.id}/post`, { method: "POST" }))} data-testid="draft-post">
-            <Check className="size-3.5" aria-hidden /> {t.drafts.post}
-          </button>
+          {canPost ? (
+            <button type="button" className="btn-primary min-h-9 px-3 text-xs" disabled={pending || missing.length > 0 || editing} onClick={() => run(() => api(`/workspaces/${workspaceId}/drafts/${draft.id}/post`, { method: "POST" }))} data-testid="draft-post">
+              <Check className="size-3.5" aria-hidden /> {t.drafts.post}
+            </button>
+          ) : (
+            <span className="chip bg-accent-soft text-accent-ink" data-testid="draft-awaiting">{ops?.approval.awaiting}</span>
+          )}
         </div>
       </header>
       <FormError message={error} />
       {editing ? (
         <div className="space-y-3">
-          <ItemEditor t={t} item={item} options={options} idPrefix={`d-${draft.id}`} onChange={setItem} />
+          <ItemEditor t={t} ops={ops} item={item} options={options} idPrefix={`d-${draft.id}`} onChange={setItem} />
           <div className="flex gap-2">
             <button type="button" className="btn-primary" disabled={pending} onClick={() => run(() => api(`/workspaces/${workspaceId}/drafts/${draft.id}`, { method: "PATCH", body: { version: draft.version, ...clean(item) } }))} data-testid="draft-save">
               {t.drafts.save}
