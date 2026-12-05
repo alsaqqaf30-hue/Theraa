@@ -1,0 +1,160 @@
+import { z } from "zod";
+
+const uuid = z.string().uuid();
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
+const amount = z.string().trim().min(1).max(32);
+
+export const captureTextSchema = z.object({ text: z.string().trim().min(1).max(500) }).strict();
+
+export const draftItemSchema = z
+  .object({
+    kind: z.enum(["expense", "income"]),
+    amount: amount.nullish(),
+    currency: z.string().length(3).nullish(),
+    date: date.nullish(),
+    categoryId: uuid.nullish(),
+    financialAccountId: uuid.nullish(),
+    description: z.string().max(200).nullish(),
+    fxRate: z.string().max(24).nullish(),
+    splits: z.array(z.object({ categoryId: uuid, amount }).strict()).max(20).nullish(),
+  })
+  .strict();
+
+export const saveDraftsSchema = z
+  .object({
+    channel: z.enum(["manual", "voice", "chat"]),
+    /** Client-generated id per confirmation; a resubmission returns the same drafts. */
+    eventKey: z.string().uuid(),
+    items: z.array(draftItemSchema).min(1).max(5),
+  })
+  .strict();
+
+export const updateDraftSchema = draftItemSchema.extend({ version: z.number().int().positive() }).strict();
+
+export const createAccountSchema = z
+  .object({
+    kind: z.enum(["bank_current", "bank_savings", "cash_wallet", "digital_wallet", "credit_card"]),
+    name: z.string().trim().min(1).max(120),
+    currency: z.string().length(3),
+    openingBalance: z.string().trim().max(32).nullish(),
+    openingDate: date.nullish(),
+    fxRate: z.string().max(24).nullish(),
+    institutionName: z.string().trim().max(120).nullish(),
+  })
+  .strict();
+
+export const voidSchema = z.object({ reason: z.string().trim().min(3).max(200) }).strict();
+
+export const periodQuerySchema = z.object({ from: date, to: date }).refine((v) => v.from <= v.to, { message: "from must be on or before to" });
+
+export const assistantSchema = z.object({ text: z.string().trim().min(1).max(500), locale: z.enum(["ar", "en"]).default("ar") }).strict();
+
+export const linkPhoneSchema = z.object({ phone: z.string().trim().min(8).max(20) }).strict();
+export const whatsappPrefsSchema = z
+  .object({ defaultTenantId: uuid.nullish(), allowPreviews: z.boolean().optional(), allowReminders: z.boolean().optional() })
+  .strict();
+export const simulateSchema = z
+  .object({
+    from: z.string().trim().max(20).optional(),
+    type: z.enum(["text", "audio"]),
+    body: z.string().max(500).optional(),
+    transcript: z.string().max(500).optional(),
+    messageId: z.string().regex(/^[A-Za-z0-9_.:=-]{4,80}$/).optional(),
+    forge: z.boolean().optional(),
+  })
+  .strict();
+
+export const reminderSettingsSchema = z
+  .object({
+    tenantId: uuid.nullable(),
+    paused: z.boolean(),
+    slots: z
+      .array(z.object({ slot: z.enum(["10:00", "15:00", "22:00"]), enabled: z.boolean(), channel: z.enum(["in_app", "whatsapp", "call"]) }).strict())
+      .length(3),
+  })
+  .strict();
+export const reminderRespondSchema = z.object({ action: z.enum(["answered", "snooze"]) }).strict();
+
+// ------------------------------------------------ Phase 1 operations (M06)
+
+export const transferSchema = z
+  .object({
+    fromAccountId: uuid,
+    toAccountId: uuid,
+    amount,
+    toAmount: amount.nullish(),
+    fxRate: z.string().max(24).nullish(),
+    fee: z.string().trim().max(32).nullish(),
+    feeCategoryId: uuid.nullish(),
+    date,
+    description: z.string().max(200).nullish(),
+    eventKey: z.string().uuid(),
+  })
+  .strict();
+
+export const refundSchema = z
+  .object({ amount, date, categoryId: uuid.nullish(), description: z.string().max(200).nullish(), eventKey: z.string().uuid() })
+  .strict();
+
+export const splitSchema = z.array(z.object({ categoryId: uuid, amount }).strict()).min(2).max(20);
+
+export const editTransactionSchema = z
+  .object({
+    version: z.number().int().positive(),
+    amount,
+    date,
+    categoryId: uuid.nullish(),
+    splits: splitSchema.nullish(),
+    financialAccountId: uuid,
+    description: z.string().max(200).nullish(),
+    fxRate: z.string().max(24).nullish(),
+    reason: z.string().trim().min(3).max(200),
+  })
+  .strict();
+
+export const transactionQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  from: date.optional(),
+  to: date.optional(),
+  accountId: uuid.optional(),
+  categoryId: uuid.optional(),
+  kind: z.enum(["expense", "income", "transfer", "refund"]).optional(),
+  status: z.enum(["posted", "void", "reconciled"]).optional(),
+  minAmount: z.string().regex(/^\d{1,13}([.,]\d{1,3})?$/).optional(),
+  maxAmount: z.string().regex(/^\d{1,13}([.,]\d{1,3})?$/).optional(),
+  sort: z.enum(["date_desc", "date_asc", "amount_desc", "amount_asc", "description_asc"]).optional(),
+  page: z.coerce.number().int().min(1).max(10000).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+// ------------------------------------------------ Phase 3 commitments (M14)
+
+export const commitmentSchema = z
+  .object({
+    kind: z.enum(["expense", "income"]),
+    name: z.string().trim().min(1).max(120),
+    amount,
+    currency: z.string().length(3),
+    categoryId: uuid.nullish(),
+    financialAccountId: uuid.nullish(),
+    frequency: z.enum(["once", "weekly", "monthly", "yearly"]),
+    interval: z.number().int().min(1).max(24).optional(),
+    startDate: date,
+    endDate: date.nullish(),
+    monthEndRule: z.enum(["last_day", "skip"]).optional(),
+  })
+  .strict();
+
+export const commitmentStatusSchema = z.object({ status: z.enum(["active", "paused", "cancelled"]) }).strict();
+
+export const occurrenceActionSchema = z
+  .object({ action: z.enum(["prepare", "skip", "match"]), dueDate: date, transactionId: uuid.optional() })
+  .strict()
+  .refine((v) => v.action !== "match" || !!v.transactionId, { message: "transactionId is required to match", path: ["transactionId"] });
+
+// ------------------------------------------------ Phase 4 members (M24)
+
+const assignableRole = z.enum(["admin", "accountant", "manager", "contributor", "viewer"]);
+export const inviteSchema = z.object({ email: z.string().trim().email().max(254), role: assignableRole }).strict();
+export const roleSchema = z.object({ role: assignableRole }).strict();
+export const grantSchema = z.object({ permission: z.string().regex(/^[a-z_]+:[a-z_]+$/).max(60), effect: z.enum(["allow", "deny"]).nullable() }).strict();

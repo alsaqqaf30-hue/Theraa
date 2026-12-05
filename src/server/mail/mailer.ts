@@ -8,7 +8,7 @@ export interface OutgoingMail {
   to: string;
   subject: string;
   text: string;
-  kind: "verify-email" | "reset-password";
+  kind: "verify-email" | "reset-password" | "workspace-invite";
   /** Action link (verification / reset). Only ever written to the local dev outbox. */
   actionUrl?: string;
 }

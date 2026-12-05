@@ -51,9 +51,9 @@ test("full Phase 1A journey: onboarding, business, switcher, modes, combined, la
   await expect(page.locator("[data-testid=mode-personal]:visible")).toHaveAttribute("aria-current", "page");
   await page.screenshot({ path: `${SHOTS}/04-personal-overview-ar-desktop.png`, fullPage: true });
 
-  // Unimplemented sections are clearly labelled.
+  // Transactions (built after Checkpoint A, Phase 1 entry) open the capture screen.
   await page.getByRole("link", { name: /المعاملات/ }).first().click();
-  await expect(page.getByTestId("unavailable-notice")).toHaveAttribute("data-checkpoint", "B");
+  await expect(page.getByTestId("transactions-page")).toBeVisible();
 
   // Categories seeded per workspace (M02-F02).
   await page.goto(`/app/w/${personalId}/categories`);

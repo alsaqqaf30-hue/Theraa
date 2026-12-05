@@ -1,3 +1,5 @@
+import { p5En } from "./p5";
+import { opsEn } from "./ops";
 import type { Dictionary } from "./ar";
 
 export const en: Dictionary = {
@@ -77,6 +79,10 @@ export const en: Dictionary = {
     provisional: "Visual identity is provisional",
   },
   nav: {
+    budgets: "Budget",
+    assistant: "Assistant",
+    commitments: "Commitments",
+    members: "Members",
     overview: "Overview",
     accounts: "Accounts",
     transactions: "Transactions",
@@ -173,6 +179,33 @@ export const en: Dictionary = {
     scopeAll: "All workspaces",
     scopeBusinesses: "Businesses only",
   },
+  budgets: {
+    title: "Monthly budget",
+    subtitle: "Set a monthly limit for each expense category and track actual spend and what is left.",
+    month: "Month",
+    show: "Show",
+    category: "Category",
+    amount: "Budget amount",
+    amountHint: "In the workspace currency ({currency}).",
+    add: "Add budget",
+    create: "Save budget",
+    edit: "Edit",
+    update: "Save changes",
+    budget: "Budget",
+    spent: "Actual spend",
+    remaining: "Remaining",
+    overBy: "Over budget by",
+    exact: "Budget fully used",
+    used: "{percent}% used",
+    empty: "No budgets for this month yet.",
+    noCategories: "This workspace has no expense categories.",
+    duplicate: "This category already has a budget for this month. Edit it instead of adding another.",
+    invalidAmount: "Enter an amount above zero with no more decimals than the currency allows.",
+    conflict: "This budget was changed elsewhere. Reload the page and try again.",
+    saveFailed: "Couldn't save. Please try again.",
+    readOnly: "You don't have permission to edit budgets in this workspace.",
+    rule: "Spend counts posted transactions only, in this workspace and month, including subcategories. Drafts and transfers are excluded. Foreign-currency transactions count at their stored workspace-currency amount.",
+  },
   categories: {
     title: "Categories",
     subtitle: "Default categories created for this workspace. Editing, merging and archiving arrive in Checkpoint B.",
@@ -224,4 +257,6 @@ export const en: Dictionary = {
     toggleTheme: "Change theme",
     userMenu: "Account menu",
   },
+  p5: p5En,
+  ops: opsEn,
 };
