@@ -94,3 +94,19 @@ capture screen. `schema.test.ts` now expects 7 migrations.
 
 Not covered by automated tests (see docs/PHASE5_VOICE_WHATSAPP_REMINDERS.md §8): real microphone audio
 (browser speech is scripted in E2E), the spoken reply, any live WhatsApp or telephony provider.
+
+## Addendum — Phase 1 operations, Phase 3 commitments, Phase 4 members (2026-12-05, evening)
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass (0 warnings) |
+| `pnpm typecheck` | pass |
+| `pnpm test` (unit + integration) | **213 / 213 passed** (17 files) |
+| `pnpm build` | pass |
+| `pnpm test:e2e` (desktop + Pixel 7 + iPhone-size) | **26 / 26 passed** |
+| `pnpm secrets:scan` | no findings |
+
+New suites: `tests/integration/ledger-ops.test.ts`, `tests/integration/members.test.ts`,
+`tests/unit/commitment-schedule.test.ts`, `e2e/phase134.spec.ts`. `schema.test.ts` now expects 8 migrations.
+Changed behaviour: posting a draft needs `transactions:post` (was `transactions:write`); account balances are
+hidden without `reports:read`. Details and the not-done list: docs/PHASE1_3_4_OPERATIONS_COMMITMENTS_MEMBERS.md.
