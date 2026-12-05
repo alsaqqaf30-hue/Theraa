@@ -51,5 +51,6 @@ function basicAuthOk(header: string | null, password: string): boolean {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image).*)"],
+  // "/" listed on its own: the bare base-path root ("/thraa") is not matched by the pattern below.
+  matcher: ["/", "/((?!_next/static|_next/image).*)"],
 };

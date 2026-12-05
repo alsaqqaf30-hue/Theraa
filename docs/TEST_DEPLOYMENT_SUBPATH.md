@@ -1,4 +1,4 @@
-# Test deployment under a sub-path (e.g. https://alhejras.com/thraa)
+# Test deployment under a sub-path (https://www.alhejreslaundry.ae/thraa)
 
 Status: prepared and verified locally on 2026-12-05; NOT deployed yet.
 Scope: a password-protected TEST copy with synthetic demo data only. Email,
@@ -10,7 +10,7 @@ WhatsApp sending and calls stay off. Not production.
 |---|---|---|
 | `NEXT_PUBLIC_BASE_PATH` | Vercel env (build time) | `/thraa` |
 | `APP_ENV` | Vercel env | `production` |
-| `BETTER_AUTH_URL` | Vercel env | the public origin only, e.g. `https://alhejras.com` |
+| `BETTER_AUTH_URL` | Vercel env | the public origin only: `https://www.alhejreslaundry.ae` |
 | `BETTER_AUTH_SECRET` | Vercel env | random, 32+ chars (`openssl rand -base64 48`) |
 | `DATABASE_URL` | Vercel env (from Neon) | Neon pooled connection string |
 | `MAIL_TRANSPORT` | Vercel env | `disabled` |
@@ -36,8 +36,11 @@ The app runs on its own Vercel project (e.g. `tharaa-test.vercel.app`, which
 serves `/thraa/...`). The laundry site must forward `/thraa` and `/thraa/*`
 there without changing the URL. How depends on where the laundry site is hosted:
 
-- Laundry site on Vercel: add to that project's `vercel.json`
-  `{"rewrites":[{"source":"/thraa","destination":"https://<tharaa-project>.vercel.app/thraa"},{"source":"/thraa/:path*","destination":"https://<tharaa-project>.vercel.app/thraa/:path*"}]}`
+- The laundry site (repo al-hejres-laundry) is on Vercel. Its `next.config.ts`
+  has env-gated `beforeFiles` rewrites (multi-zone): set `THARAA_TEST_ORIGIN`
+  (e.g. `https://tharaa-test.vercel.app`) in the laundry Vercel project and
+  redeploy. `beforeFiles` is needed because its `[locale]` route would catch
+  `/thraa`. Matching is case-insensitive, so `/Thraa` works too.
 - Domain DNS on Cloudflare (proxied): a Worker on route `alhejras.com/thraa*`
   that `fetch`es the same path on `<tharaa-project>.vercel.app`.
 - Website builders (Wix, Squarespace, Shopify, Salla, Zid, ...) cannot proxy a
@@ -62,5 +65,12 @@ Postgres 16 database, then `next start`:
 - manifest start_url `/thraa/app`, scope `/thraa/`
 - lint, typecheck and all 213 unit/integration tests pass without base path
 
-Not verified: a real Vercel/Neon deployment and the laundry-site rewrite
-(BLOCKED: alhejras.com does not resolve in public DNS as of 2026-12-05).
+- Through the laundry site locally (laundry `next dev` on :3000 with
+  `THARAA_TEST_ORIGIN=http://localhost:3001`, THARAA on :3001,
+  `BETTER_AUTH_URL=http://localhost:3000`): `/thraa/login` 401 without password,
+  `/Thraa` served, sign-in -> `/thraa/app/w/<id>`, API POST passes origin
+  check, sign-out 200; laundry `/ar` still 200.
+
+Not verified: the real Vercel/Neon deployment (needs the founder's accounts).
+Note: apex alhejreslaundry.ae vs www: the origin check accepts only the origin
+in BETTER_AUTH_URL; if both hostnames serve the site, testers must use that one.
