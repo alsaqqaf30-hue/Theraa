@@ -18,6 +18,20 @@ const schema = z
     MAIL_TRANSPORT: z.enum(["dev-outbox", "disabled"]).default("disabled"),
     DEV_OUTBOX_DIR: z.string().default(".dev-outbox"),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+    // ---- Phase 5 channels. Everything outbound is OFF by default. ----
+    /** simulation: no Meta account, events come from the in-app simulator ("محاكاة فقط"). live: real Cloud API webhook. */
+    WHATSAPP_MODE: z.enum(["simulation", "live"]).default("simulation"),
+    WHATSAPP_APP_SECRET: z.string().min(16).optional(),
+    WHATSAPP_VERIFY_TOKEN: z.string().min(16).optional(),
+    WHATSAPP_ACCESS_TOKEN: z.string().min(20).optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().regex(/^\d{5,20}$/).optional(),
+    WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v21.0"),
+    WHATSAPP_REMINDER_TEMPLATE: z.string().min(1).optional(),
+    WHATSAPP_SEND_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+    /** Comma-separated E.164 numbers that may receive live messages/calls while testing. */
+    CHANNEL_TEST_ALLOWLIST: z.string().default(""),
+    CALLS_MODE: z.enum(["simulation", "live"]).default("simulation"),
+    CALLS_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   })
   .superRefine((env, ctx) => {
     if (env.APP_ENV === "production" && env.MAIL_TRANSPORT === "dev-outbox") {
@@ -26,6 +40,9 @@ const schema = z
         path: ["MAIL_TRANSPORT"],
         message: "The local dev outbox mail transport is not allowed when APP_ENV=production",
       });
+    }
+    if (env.WHATSAPP_MODE === "live" && (!env.WHATSAPP_APP_SECRET || !env.WHATSAPP_VERIFY_TOKEN)) {
+      ctx.addIssue({ code: "custom", path: ["WHATSAPP_MODE"], message: "live mode requires WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN" });
     }
     if (env.APP_ENV === "production" && !env.BETTER_AUTH_URL.startsWith("https://")) {
       ctx.addIssue({
@@ -51,4 +68,13 @@ export function getEnv(): ServerEnv {
     cached = parsed.data;
   }
   return cached;
+}
+
+/** Tests only: re-read process.env on next getEnv(). */
+export function resetEnvCache(): void {
+  cached = undefined;
+}
+
+export function allowlistedNumbers(): Set<string> {
+  return new Set(getEnv().CHANNEL_TEST_ALLOWLIST.split(",").map((s) => s.trim()).filter(Boolean));
 }
