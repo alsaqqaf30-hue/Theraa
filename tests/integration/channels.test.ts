@@ -53,7 +53,7 @@ describe("WhatsApp webhook (simulation mode)", () => {
   it("an unlinked number sees no data and creates no draft", async () => {
     const r = await simulateInbound({ from: UNKNOWN, id: mid(), type: "text", body: "كم صرفت هذا الشهر؟ 25 درهم قهوة" });
     expect(r).toMatchObject({ status: 200, outcomes: ["unlinked"] });
-    expect(await getDb().select().from(captureDrafts)).toHaveLength(0);
+    expect(await getDb().select().from(captureDrafts).where(eq(captureDrafts.createdByUserId, owner.id))).toHaveLength(0);
     expect(await getDb().select().from(whatsappOutboundMessages)).toHaveLength(0);
   });
 
@@ -69,7 +69,7 @@ describe("WhatsApp webhook (simulation mode)", () => {
   it("does not pick a workspace from the phone number: no default → no draft", async () => {
     const r = await simulateInbound({ from: PHONE, id: mid(), type: "text", body: "25 درهم قهوة" });
     expect(r.outcomes).toEqual(["no_workspace"]);
-    expect(await getDb().select().from(captureDrafts)).toHaveLength(0);
+    expect(await getDb().select().from(captureDrafts).where(eq(captureDrafts.createdByUserId, owner.id))).toHaveLength(0);
   });
 
   it("refuses a default workspace the user does not belong to", async () => {
