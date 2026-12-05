@@ -6,7 +6,7 @@ import { recordAudit } from "../audit/audit";
 import { getDb } from "../db/client";
 import { authIdentities, authSessions, authVerifications, userProfiles, users } from "../db/schema";
 import { BASE_PATH } from "@/lib/base-path";
-import { getEnv } from "../env";
+import { allowedOrigins, getEnv } from "../env";
 import { sendMail } from "../mail/mailer";
 
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -22,7 +22,7 @@ function createAuth() {
     baseURL: new URL(env.BETTER_AUTH_URL).origin,
     basePath: `${BASE_PATH}/api/auth`,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [new URL(env.BETTER_AUTH_URL).origin],
+    trustedOrigins: allowedOrigins(env),
     telemetry: { enabled: false },
     database: drizzleAdapter(db, {
       provider: "pg",

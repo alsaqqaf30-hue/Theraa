@@ -13,6 +13,7 @@ WhatsApp sending and calls stay off. Not production.
 | `BETTER_AUTH_URL` | Vercel env | the public origin only: `https://www.alhejreslaundry.ae` |
 | `BETTER_AUTH_SECRET` | Vercel env | random, 32+ chars (`openssl rand -base64 48`) |
 | `DATABASE_URL` | Vercel env (from Neon) | Neon pooled connection string |
+| `EXTRA_TRUSTED_ORIGINS` | Vercel env | `https://alhejreslaundry.ae` (the other hostname) |
 | `MAIL_TRANSPORT` | Vercel env | `disabled` |
 | `WHATSAPP_MODE` / `CALLS_ENABLED` | Vercel env | `simulation` / `false` |
 | `SITE_PASSWORD` | Vercel env | password testers type in the browser prompt (any username) |
@@ -72,5 +73,5 @@ Postgres 16 database, then `next start`:
   check, sign-out 200; laundry `/ar` still 200.
 
 Not verified: the real Vercel/Neon deployment (needs the founder's accounts).
-Note: apex alhejreslaundry.ae vs www: the origin check accepts only the origin
-in BETTER_AUTH_URL; if both hostnames serve the site, testers must use that one.
+- `EXTRA_TRUSTED_ORIGINS`: sign-in through an origin listed there works; the
+  same origin without it is refused with INVALID_ORIGIN (403).
