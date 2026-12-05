@@ -72,6 +72,12 @@ export async function createLinkChallenge(userId: string, phoneInput: string) {
   return { phone, code, message: `THARAA ${code}`, expiresAt: expiresAt.toISOString() };
 }
 
+export async function phoneLinkedToOtherUser(phone: string, userId: string) {
+  const normalized = `+${phone.replace(/\D/g, "")}`;
+  const [row] = await getDb().select({ userId: whatsappIdentities.userId }).from(whatsappIdentities).where(and(eq(whatsappIdentities.phoneE164, normalized), isNull(whatsappIdentities.revokedAt)));
+  return !!row && row.userId !== userId;
+}
+
 export async function getIdentity(userId: string) {
   const [row] = await getDb().select().from(whatsappIdentities).where(and(eq(whatsappIdentities.userId, userId), isNull(whatsappIdentities.revokedAt)));
   return row ?? null;

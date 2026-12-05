@@ -210,3 +210,12 @@ describe("follow-up reminders 10:00 / 15:00 / 22:00 Dubai", () => {
     await expect(saveReminderSettings(other.id, { tenantId: business, paused: false, slots: [{ slot: "10:00", enabled: true, channel: "in_app" }, { slot: "15:00", enabled: false, channel: "in_app" }, { slot: "22:00", enabled: false, channel: "in_app" }] })).rejects.toThrow();
   });
 });
+
+describe("simulator cannot impersonate another user's number", () => {
+  it("returns 403 when the sender number is linked to someone else", async () => {
+    const { POST } = await import("@/app/api/v1/me/whatsapp/simulate/route");
+    const { callRoute } = await import("../helpers/api");
+    const r = await callRoute(POST, "/api/v1/me/whatsapp/simulate", { method: "POST", cookie: other.cookie, body: { from: PHONE, type: "text", body: "25 AED coffee" } });
+    expect(r.status).toBe(403);
+  });
+});

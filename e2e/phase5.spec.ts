@@ -83,7 +83,10 @@ test("typed text → editable preview → nothing saved → draft → explicit p
   await expect(page.getByTestId("draft-card")).toHaveCount(2);
   await expect(page.getByTestId("txn-empty")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/p5-03-drafts-ar.png`, fullPage: true });
-  for (let i = 0; i < 2; i++) await page.getByTestId("draft-post").first().click(), await page.waitForTimeout(400);
+  for (let i = 0; i < 2; i++) {
+    await page.getByTestId("draft-post").first().click();
+    await page.waitForTimeout(400);
+  }
   await expect(page.getByTestId("txn-row")).toHaveCount(2);
   await expect(page.getByTestId("drafts-empty")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/p5-04-posted-ar.png`, fullPage: true });

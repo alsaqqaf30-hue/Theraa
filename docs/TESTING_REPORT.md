@@ -73,3 +73,24 @@ Screenshots produced by the E2E run: `docs/screenshots/` (9 desktop, 5 Android, 
 | TLS, backups/restore drill | BLOCKED | No hosting selected (D09) |
 | Load/performance, penetration test, full accessibility audit (axe/screen reader) | NOT RUN | Checkpoint D scope |
 | Coverage percentage | NOT MEASURED | `@vitest/coverage-v8` installed; threshold to be agreed for D |
+
+## Addendum — Phase 1 entry + Phase 5 voice / chat / WhatsApp / reminders (2026-12-05)
+
+Run on branch `claude/project-thread-yp4t6p`, local PostgreSQL 16, synthetic data only.
+
+| Check | Result |
+|---|---|
+| `pnpm lint` | pass (0 warnings) |
+| `pnpm typecheck` | pass |
+| `pnpm test` (unit + integration) | **167 / 167 passed** (14 files) |
+| `pnpm build` | pass |
+| `pnpm test:e2e` (desktop + Pixel 7 + iPhone-size) | **20 / 20 passed** |
+| `pnpm secrets:scan` | no findings |
+
+New suites: `tests/unit/capture-parse.test.ts`, `tests/integration/capture.test.ts`,
+`tests/integration/channels.test.ts`, `e2e/phase5.spec.ts`, `e2e/p5.mobile.spec.ts`. One Phase 1A E2E
+assertion changed: the Transactions link used to show the "Checkpoint B" placeholder and now opens the
+capture screen. `schema.test.ts` now expects 7 migrations.
+
+Not covered by automated tests (see docs/PHASE5_VOICE_WHATSAPP_REMINDERS.md §8): real microphone audio
+(browser speech is scripted in E2E), the spoken reply, any live WhatsApp or telephony provider.
