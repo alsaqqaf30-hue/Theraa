@@ -1,3 +1,4 @@
+import { p5En } from "./p5";
 import type { Dictionary } from "./ar";
 
 export const en: Dictionary = {
@@ -78,6 +79,7 @@ export const en: Dictionary = {
   },
   nav: {
     budgets: "Budget",
+    assistant: "Assistant",
     overview: "Overview",
     accounts: "Accounts",
     transactions: "Transactions",
@@ -252,4 +254,5 @@ export const en: Dictionary = {
     toggleTheme: "Change theme",
     userMenu: "Account menu",
   },
+  p5: p5En,
 };

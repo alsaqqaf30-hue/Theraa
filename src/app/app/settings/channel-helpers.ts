@@ -1,0 +1,13 @@
+import "server-only";
+import { resolveWorkspaceAccess } from "@/server/authz/workspace-access";
+import { listWorkspacesForUser } from "@/server/services/workspaces";
+
+/** Workspaces where the user may record transactions (business ones must be chosen explicitly). */
+export async function writableWorkspaces(userId: string, labels: { personal: string; business: string }) {
+  const out: { id: string; label: string }[] = [];
+  for (const w of await listWorkspacesForUser(userId)) {
+    const ctx = await resolveWorkspaceAccess(userId, w.id);
+    if (ctx?.permissions.has("transactions:write")) out.push({ id: w.id, label: `${w.displayName} · ${w.kind === "business" ? labels.business : labels.personal}` });
+  }
+  return out;
+}

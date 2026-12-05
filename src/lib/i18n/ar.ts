@@ -1,3 +1,4 @@
+import { p5Ar } from "./p5";
 export const ar = {
   meta: { title: "ثراء — إدارة الأموال الشخصية والتجارية", description: "وعي اليوم، ثراء الغد" },
   common: {
@@ -76,6 +77,7 @@ export const ar = {
   },
   nav: {
     budgets: "الميزانية",
+    assistant: "المساعد",
     overview: "نظرة عامة",
     accounts: "الحسابات",
     transactions: "المعاملات",
@@ -250,6 +252,7 @@ export const ar = {
     toggleTheme: "تغيير المظهر",
     userMenu: "قائمة الحساب",
   },
+  p5: p5Ar,
 };
 
 export type Dictionary = typeof ar;

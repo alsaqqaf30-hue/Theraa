@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { getI18n } from "@/lib/i18n/server";
 import { requirePageSession } from "@/server/auth/session";
@@ -12,6 +13,13 @@ export default async function SettingsPage() {
   return (
     <div className="max-w-3xl space-y-6">
       <PageHeader title={t.settings.title} />
+      <section className="card p-5 sm:p-6" data-testid="settings-channels">
+        <h2 className="mb-2 text-base font-semibold">{t.p5.reminders.title}</h2>
+        <ul className="divide-y divide-border text-sm">
+          <li className="py-3"><Link className="font-medium underline" href="/app/settings/whatsapp">{t.p5.whatsapp.title}</Link></li>
+          <li className="py-3"><Link className="font-medium underline" href="/app/settings/reminders">{t.p5.reminders.title}</Link></li>
+        </ul>
+      </section>
       {groups.map((g) => (
         <section key={g.title} className="card p-5 sm:p-6">
           <h2 className="mb-2 text-base font-semibold">{g.title}</h2>
