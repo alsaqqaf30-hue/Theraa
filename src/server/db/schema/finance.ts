@@ -407,3 +407,42 @@ export const journalEntryLines = pgTable(
     }),
   ],
 );
+
+/**
+ * Monthly expense budget per category (Phase 3: M12-F01 expense targets,
+ * M12-F08 progress). A budget is a plan, not a financial event: it never
+ * posts to the journal. `month` is the first day of the calendar month;
+ * the amount is in the workspace base currency (trigger-enforced in
+ * migration 0005). Actual spend is always derived from posted journal lines.
+ */
+export const categoryBudgets = pgTable(
+  "category_budgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id").notNull(),
+    month: date("month").notNull(),
+    amountMinor: money("amount_minor").notNull(),
+    currency: char("currency", { length: 3 })
+      .notNull()
+      .references(() => currencies.code),
+    createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    version: integer("version").notNull().default(1),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("category_budgets_id_tenant_key").on(t.id, t.tenantId),
+    unique("category_budgets_tenant_category_month_key").on(t.tenantId, t.categoryId, t.month),
+    check("category_budgets_amount_positive", sql`${t.amountMinor} > 0`),
+    check("category_budgets_month_first_day", sql`extract(day from ${t.month}) = 1`),
+    index("category_budgets_tenant_month_idx").on(t.tenantId, t.month),
+    foreignKey({
+      name: "category_budgets_category_fk",
+      columns: [t.categoryId, t.tenantId],
+      foreignColumns: [categories.id, categories.tenantId],
+    }).onDelete("cascade"),
+  ],
+);

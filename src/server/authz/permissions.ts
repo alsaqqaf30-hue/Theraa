@@ -19,6 +19,8 @@ export const PERMISSIONS = [
   "transactions:read",
   "transactions:write",
   "transactions:void",
+  "budgets:read",
+  "budgets:write",
   "reports:read",
   "data:export",
   "audit:read",
@@ -32,13 +34,14 @@ const READ: Permission[] = [
   "accounts:read",
   "categories:read",
   "transactions:read",
+  "budgets:read",
   "reports:read",
 ];
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
   admin: PERMISSIONS.filter((p) => p !== "workspace:archive"),
-  accountant: [...READ, "accounts:write", "categories:write", "transactions:write", "transactions:void", "data:export", "audit:read"],
+  accountant: [...READ, "accounts:write", "categories:write", "budgets:write", "transactions:write", "transactions:void", "data:export", "audit:read"],
   manager: [...READ, "members:read", "transactions:write"],
   contributor: ["workspace:read", "accounts:read", "categories:read", "transactions:read", "transactions:write"],
   viewer: READ,

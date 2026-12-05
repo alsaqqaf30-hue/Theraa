@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Briefcase, FolderTree, Home, Layers, Menu, ReceiptText, Settings2, User, Wallet, X } from "lucide-react";
+import { BarChart3, PiggyBank, Briefcase, FolderTree, Home, Layers, Menu, ReceiptText, Settings2, User, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -26,6 +26,7 @@ function navFor(active: ActiveScope, t: ShellT): NavItem[] {
       { href: base, label: t.nav.overview, icon: Home, exact: true },
       { href: `${base}/accounts`, label: t.nav.accounts, icon: Wallet, soon: "B" },
       { href: `${base}/transactions`, label: t.nav.transactions, icon: ReceiptText, soon: "B" },
+      { href: `${base}/budgets`, label: t.nav.budgets, icon: PiggyBank },
       { href: `${base}/reports`, label: t.nav.reports, icon: BarChart3, soon: "C" },
       { href: `${base}/categories`, label: t.nav.categories, icon: FolderTree },
       { href: `${base}/settings`, label: t.nav.workspaceSettings, icon: Settings2 },
