@@ -9,6 +9,7 @@ import { auditEvents, membershipPermissionGrants, memberships, tenants, users, w
 import { getEnv } from "../env";
 import { AppError, conflict, forbidden, notFound, validationFailed } from "../errors";
 import { sendMail } from "../mail/mailer";
+import { BASE_PATH } from "@/lib/base-path";
 
 /**
  * Phase 4 membership (M24). Rules enforced here, on the server:
@@ -117,7 +118,7 @@ export async function createInvitation(ctx: WorkspaceContext, input: { email: st
     await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "member.invited", entityType: "workspace_invitation", entityId: inv.id, after: { role: input.role }, request });
     return { id: inv.id, email, role: input.role, expiresAt: inv.expiresAt.toISOString(), workspaceName: ws.name };
   });
-  const url = `${getEnv().BETTER_AUTH_URL.replace(/\/$/, "")}/app/invite/${token}`;
+  const url = `${new URL(getEnv().BETTER_AUTH_URL).origin}${BASE_PATH}/app/invite/${token}`;
   await sendMail({
     to: email,
     kind: "workspace-invite",

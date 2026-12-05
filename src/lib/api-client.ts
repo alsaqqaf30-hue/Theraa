@@ -1,5 +1,7 @@
 "use client";
 
+import { BASE_PATH } from "./base-path";
+
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
   requestId?: string;
@@ -17,7 +19,7 @@ export class ApiClientError extends Error {
 
 /** Same-origin JSON call to the versioned API (/api/v1). */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetch(`${BASE_PATH}/api/v1${path}`, {
     method: init.method ?? "GET",
     credentials: "same-origin",
     headers: init.body === undefined ? undefined : { "content-type": "application/json" },

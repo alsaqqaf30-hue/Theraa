@@ -31,7 +31,7 @@ async function homeCategory(tenantId: string) {
 }
 
 async function main() {
-  if (getEnv().APP_ENV === "production") throw new Error("Refusing to seed demo data when APP_ENV=production");
+  if (getEnv().APP_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "true") throw new Error("Refusing to seed demo data when APP_ENV=production (set ALLOW_DEMO_SEED=true only on a demo-only test deployment)");
   const db = getDb();
   const [owner] = await db.select().from(users).where(eq(users.email, "demo.owner@example.test"));
   if (!owner) throw new Error("demo.owner@example.test missing: run `pnpm db:seed` first");
@@ -61,4 +61,8 @@ main()
     console.error("Budget demo seed failed:", err instanceof Error ? err.message : err);
     process.exitCode = 1;
   })
-  .finally(closeDb);
+  .finally(async () => {
+    await closeDb();
+    // Exit explicitly: background timers (auth/rate-limit) would otherwise keep a CI build step hanging.
+    process.exit(process.exitCode ?? 0);
+  });

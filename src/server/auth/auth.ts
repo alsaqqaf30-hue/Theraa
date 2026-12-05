@@ -5,6 +5,7 @@ import { nextCookies } from "better-auth/next-js";
 import { recordAudit } from "../audit/audit";
 import { getDb } from "../db/client";
 import { authIdentities, authSessions, authVerifications, userProfiles, users } from "../db/schema";
+import { BASE_PATH } from "@/lib/base-path";
 import { getEnv } from "../env";
 import { sendMail } from "../mail/mailer";
 
@@ -17,7 +18,9 @@ function createAuth() {
   const db = getDb();
   return betterAuth({
     appName: "THARAA",
-    baseURL: env.BETTER_AUTH_URL,
+    // Origin only; the sub-path (if any) goes into basePath so routes match behind Next basePath.
+    baseURL: new URL(env.BETTER_AUTH_URL).origin,
+    basePath: `${BASE_PATH}/api/auth`,
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [new URL(env.BETTER_AUTH_URL).origin],
     telemetry: { enabled: false },
