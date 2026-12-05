@@ -5,7 +5,8 @@ import { saveDraftsSchema } from "@/server/validation/capture";
 
 type Params = { workspaceId: string };
 
-export const GET = apiRoute<Params>(async ({ session, params }) => listDrafts(await requireWorkspaceAccess(session.user.id, params.workspaceId, "transactions:read")));
+// The service decides: readers see all open drafts, a contributor (write only) sees their own.
+export const GET = apiRoute<Params>(async ({ session, params }) => listDrafts(await requireWorkspaceAccess(session.user.id, params.workspaceId, "workspace:read")));
 
 /** Confirmed preview → drafts (no money effect). Same eventKey twice → same drafts. */
 export const POST = apiRoute<Params>(async ({ request, session, params, meta }) => {

@@ -1,5 +1,24 @@
 /** Strings for Phase 1 money operations, Phase 3 commitments and Phase 4 members. */
 export const opsAr = {
+  perms: {
+    "workspace:read": "رؤية المساحة",
+    "workspace:update": "تعديل إعدادات المساحة",
+    "members:read": "رؤية الأعضاء",
+    "accounts:read": "رؤية الحسابات",
+    "accounts:write": "إضافة وتعديل الحسابات",
+    "categories:read": "رؤية الفئات",
+    "categories:write": "تعديل الفئات",
+    "transactions:read": "رؤية العمليات",
+    "transactions:write": "إدخال مسودات",
+    "transactions:post": "اعتماد وترحيل",
+    "transactions:void": "إلغاء وتعديل المرحّل",
+    "budgets:read": "رؤية الميزانيات والالتزامات",
+    "budgets:write": "تعديل الميزانيات والالتزامات",
+    "reports:read": "رؤية التقارير والأرصدة",
+    "data:export": "تصدير البيانات",
+    "audit:read": "سجل النشاط",
+  } as Record<string, string>,
+  noAccess: "لا تملك صلاحية عرض هذه الصفحة في هذه المساحة.",
   split: {
     toggle: "تقسيم على أكثر من فئة",
     add: "إضافة سطر",
@@ -136,6 +155,25 @@ export const opsAr = {
 };
 
 export const opsEn: typeof opsAr = {
+  perms: {
+    "workspace:read": "See the workspace",
+    "workspace:update": "Edit workspace settings",
+    "members:read": "See members",
+    "accounts:read": "See accounts",
+    "accounts:write": "Add and edit accounts",
+    "categories:read": "See categories",
+    "categories:write": "Edit categories",
+    "transactions:read": "See transactions",
+    "transactions:write": "Enter drafts",
+    "transactions:post": "Approve and post",
+    "transactions:void": "Void and edit posted",
+    "budgets:read": "See budgets and commitments",
+    "budgets:write": "Edit budgets and commitments",
+    "reports:read": "See reports and balances",
+    "data:export": "Export data",
+    "audit:read": "Activity log",
+  },
+  noAccess: "You do not have permission to view this page in this workspace.",
   split: { toggle: "Split across categories", add: "Add line", remove: "Remove line", remaining: "Left to allocate: {amount}", line: "Line {n}" },
   transfer: {
     title: "Transfer between your accounts",

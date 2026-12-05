@@ -15,7 +15,7 @@ export interface TestUser {
 export const syntheticEmail = (label: string) => `${label}-${randomUUID().slice(0, 8)}@example.test`;
 
 /** Finds the newest dev-outbox message for an address. */
-export async function latestMail(to: string, kind: "verify-email" | "reset-password") {
+export async function latestMail(to: string, kind: "verify-email" | "reset-password" | "workspace-invite") {
   const dir = path.resolve(TEST_OUTBOX_DIR);
   const files = (await readdir(dir)).sort().reverse();
   for (const f of files) {

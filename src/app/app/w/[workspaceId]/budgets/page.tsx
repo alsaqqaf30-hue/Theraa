@@ -17,6 +17,15 @@ export default async function BudgetsPage({
   searchParams: Promise<{ month?: string }>;
 }) {
   const { ctx } = await getPageWorkspace((await params).workspaceId);
+  if (!ctx.permissions.has("budgets:read")) {
+    const { t } = await getI18n();
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t.budgets.title} />
+        <p className="card p-4 text-sm" data-testid="no-access">{t.ops.noAccess}</p>
+      </div>
+    );
+  }
   const [{ locale, t }, ws, cats, sp] = await Promise.all([getI18n(), getWorkspaceDetail(ctx), listCategories(ctx), searchParams]);
   const month = monthSchema.safeParse(sp.month).success ? sp.month! : currentMonthIn(ws.timezone);
   const budgets = await listBudgets(ctx, month);

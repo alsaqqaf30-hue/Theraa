@@ -20,10 +20,14 @@ export default async function AccountsPage({ params }: { params: Promise<{ works
             <li key={a.id} className="card p-5" data-testid="account-card">
               <p className="text-xs text-muted">{p5.accounts.kinds[a.kind as keyof typeof p5.accounts.kinds] ?? a.kind}{a.institutionName ? ` · ${a.institutionName}` : ""}</p>
               <h3 className="mt-1 text-base font-semibold">{a.name}</h3>
-              <p className="mt-3 text-xs text-muted">{a.isLiability ? p5.accounts.owed : p5.accounts.balance}</p>
-              <p className={`tabular text-xl font-bold ${a.balanceMinor < 0n ? "text-danger" : ""}`} data-testid="account-balance">
-                {isCurrencyCode(a.currency) ? Money.ofMinor(a.balanceMinor, a.currency).format(locale) : a.balanceMinor.toString()}
-              </p>
+              {a.balanceMinor !== null && (
+                <>
+                  <p className="mt-3 text-xs text-muted">{a.isLiability ? p5.accounts.owed : p5.accounts.balance}</p>
+                  <p className={`tabular text-xl font-bold ${a.balanceMinor < 0n ? "text-danger" : ""}`} data-testid="account-balance">
+                    {isCurrencyCode(a.currency) ? Money.ofMinor(a.balanceMinor, a.currency).format(locale) : a.balanceMinor.toString()}
+                  </p>
+                </>
+              )}
             </li>
           ))}
         </ul>

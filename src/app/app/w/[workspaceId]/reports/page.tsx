@@ -14,6 +14,14 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
   const { ctx } = await getPageWorkspace((await params).workspaceId);
   const [{ locale, t }, sp, settings] = await Promise.all([getI18n(), searchParams, workspaceMoneySettings(ctx)]);
   const p5 = t.p5;
+  if (!ctx.permissions.has("reports:read")) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={p5.reports.title} />
+        <p className="card p-4 text-sm" data-testid="no-access">{t.ops.noAccess}</p>
+      </div>
+    );
+  }
   const today = todayIn(settings.timezone);
   const monthStart = `${today.slice(0, 7)}-01`;
   const prevEnd = addDays(monthStart, -1);
@@ -96,7 +104,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
             {accounts.map((a) => (
               <li key={a.id} className="flex justify-between py-2">
                 <span>{a.name}{a.isLiability ? ` (${p5.accounts.owed})` : ""}</span>
-                <span className="tabular font-medium">{m(a.balanceMinor, a.currency)}</span>
+                <span className="tabular font-medium">{a.balanceMinor === null ? "—" : m(a.balanceMinor, a.currency)}</span>
               </li>
             ))}
           </ul>

@@ -236,8 +236,12 @@ export interface AccountView {
   currency: string;
   institutionName: string | null;
   isLiability: boolean;
-  /** Asset: money held. Liability: amount owed. In the account currency, minor units. */
-  balanceMinor: bigint;
+  /**
+   * Asset: money held. Liability: amount owed. In the account currency, minor
+   * units. `null` for members without `reports:read` (staff contributor,
+   * M24-F05): they can pick an account for a draft but never see its balance.
+   */
+  balanceMinor: bigint | null;
 }
 
 export async function listAccounts(ctx: WorkspaceContext, db: DbExecutor = getDb()): Promise<AccountView[]> {
@@ -254,6 +258,7 @@ export async function listAccounts(ctx: WorkspaceContext, db: DbExecutor = getDb
     .from(financialAccounts)
     .where(and(eq(financialAccounts.tenantId, ctx.tenantId), isNull(financialAccounts.archivedAt)))
     .orderBy(asc(financialAccounts.displayOrder), asc(financialAccounts.createdAt));
+  const showBalance = ctx.permissions.has("reports:read");
   return rows.map(({ a, net }) => {
     const liab = LIABILITY_KINDS.has(a.kind);
     return {
@@ -263,7 +268,7 @@ export async function listAccounts(ctx: WorkspaceContext, db: DbExecutor = getDb
       currency: a.currency,
       institutionName: a.institutionName,
       isLiability: liab,
-      balanceMinor: liab ? -BigInt(net) : BigInt(net),
+      balanceMinor: !showBalance ? null : liab ? -BigInt(net) : BigInt(net),
     };
   });
 }

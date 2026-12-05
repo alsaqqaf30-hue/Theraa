@@ -151,3 +151,10 @@ export const occurrenceActionSchema = z
   .object({ action: z.enum(["prepare", "skip", "match"]), dueDate: date, transactionId: uuid.optional() })
   .strict()
   .refine((v) => v.action !== "match" || !!v.transactionId, { message: "transactionId is required to match", path: ["transactionId"] });
+
+// ------------------------------------------------ Phase 4 members (M24)
+
+const assignableRole = z.enum(["admin", "accountant", "manager", "contributor", "viewer"]);
+export const inviteSchema = z.object({ email: z.string().trim().email().max(254), role: assignableRole }).strict();
+export const roleSchema = z.object({ role: assignableRole }).strict();
+export const grantSchema = z.object({ permission: z.string().regex(/^[a-z_]+:[a-z_]+$/).max(60), effect: z.enum(["allow", "deny"]).nullable() }).strict();
