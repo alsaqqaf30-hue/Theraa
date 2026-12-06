@@ -447,3 +447,36 @@ export const reportQuerySchema = z.object({
   b: date.optional(),
 });
 export const reportViewSchema = z.object({ name: z.string().trim().min(1).max(60), params: z.record(z.string(), z.string().max(10)) }).strict();
+
+// ------------------------------------------------ M23 forecasting
+
+const pctStr = z.string().trim().max(8).nullish();
+export const forecastAssumptionsSchema = z
+  .object({
+    monthlyIncome: decimal.nullish().or(z.literal("")),
+    monthlyExpense: decimal.nullish().or(z.literal("")),
+    incomeGrowthPct: pctStr,
+    expenseChangePct: pctStr,
+    seasonality: z.array(z.number()).length(12).nullish(),
+    weightReceivables: z.boolean().optional(),
+    confidencePct: z.object({ high: z.number(), medium: z.number(), low: z.number() }).strict().nullish(),
+    reserve: decimal.nullish().or(z.literal("")),
+    whatIf: z
+      .array(z.object({ type: z.enum(["purchase", "expense", "income", "loan"]), label: z.string().trim().min(1).max(80), date, amount: decimal, months: z.number().int().min(1).max(360).nullish(), ratePct: pctStr }).strict())
+      .max(20)
+      .optional(),
+  })
+  .strict();
+export const forecastScenarioSchema = z.object({ name: z.string().trim().min(1).max(60), variant: z.enum(["base", "best", "worst", "custom"]), assumptions: forecastAssumptionsSchema }).strict();
+export const forecastQuerySchema = z.object({
+  horizon: z.enum(["d7", "d30", "d90", "m12"]).optional(),
+  endDate: date.optional(),
+  scenarioId: uuid.optional(),
+  cash: decimal.optional(),
+  burn: decimal.optional(),
+  fixed: decimal.optional(),
+  margin: z.string().max(8).optional(),
+  goalId: uuid.optional(),
+  monthly: decimal.optional(),
+});
+export const forecastSnapshotSchema = z.object({ endDate: date, scenarioId: uuid.nullish() }).strict();

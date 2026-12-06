@@ -250,6 +250,36 @@ ratio N/A at zero income; daily average = total ÷ days (inclusive), weekend = S
 
 Tests: `tests/integration/reports.test.ts` (13), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m22-01-analytics-ar.png`.
 
+## 2j. Financial forecasting (M23, added 2026-12-06)
+
+Page «التنبؤ المالي» (`/app/w/<id>/forecast`). API: `/api/v1/workspaces/<id>/forecast` GET (`horizon=d7|d30|d90|m12` or `endDate`, `scenarioId`;
+or `tool=runway&cash&burn`, `tool=break-even&fixed&margin`, `tool=goal&goalId&monthly`), `/forecast/scenarios` GET/POST, `/forecast/scenarios/<id>` PUT/DELETE,
+`/forecast/snapshots` GET (accuracy) / POST. Tables `forecast_scenarios`, `forecast_snapshots` (migration 0022). **Nothing in a forecast ever posts.**
+
+Opening = liquid cash today (bank, savings, cash, digital wallet, debit card; not investment accounts, not cards). Scheduled items come from
+the records that hold them, each once: commitments (planned/overdue/drafted occurrences; paid or skipped drop out), loan installments,
+unpaid BNPL installments, the unpaid balance of each card's latest statement, open invoices (at expected date, else due date) and bills.
+Overdue items are placed on today. Items in other currencies are listed as excluded. Buckets: daily ≤ 31 days, weekly ≤ 92, then monthly.
+
+| ID | Status | Notes |
+|---|---|---|
+| M23-F01 cash-flow forecast | BUILT + TESTED | 1000 + 500 invoice − 300 bill = 1200 |
+| M23-F02 horizons | BUILT + TESTED | 7 / 30 / 90 days, 12 months, custom end date (≤ 2 years); buckets follow |
+| M23-F03 planned vs posted | BUILT + TESTED | Items labelled scheduled / estimate / what-if; a paid bill disappears from the projection |
+| M23-F04 recurring once | BUILT + TESTED | Monthly rent appears once per month |
+| M23-F05 receivable probability | BUILT + TESTED | Per-invoice expected date + confidence; weighted scenario uses high/medium/low %, 50% of 1000 = 500 only there |
+| M23-F06 revenue assumptions | PARTIAL | Estimated monthly income, monthly growth %, seasonality (12 multipliers, API only). No project-level assumptions |
+| M23-F07 expense assumptions | PARTIAL | Estimated monthly spending and % change (10% on 100 → 110) applied to estimates and recurring expenses; no separate fixed/variable/inflation fields |
+| M23-F08 best/base/worst | BUILT + TESTED | Named scenarios with variant; editing worst leaves base unchanged |
+| M23-F09 shortfall alerts | BUILT + TESTED | Minimum balance and date; first date below the reserve with balance and deficit (on the page; no push alert) |
+| M23-F10 runway | BUILT + TESTED | 10000 / 2000 = 5 months; burn ≤ 0 = N/A; default burn = last 3 full months (expense − income) |
+| M23-F11 break-even | BUILT + TESTED | 1000 fixed at 40% = 2500; margin ≤ 0 or > 100 flagged |
+| M23-F12 goal feasibility | BUILT + TESTED | Expected date at a planned monthly amount and capped by the actual average surplus; the goal is not changed |
+| M23-F13 what-if | BUILT + TESTED | Purchase, monthly expense, income or loan (amortized) as scenario items only; cash unchanged |
+| M23-F14 accuracy | BUILT + TESTED | Snapshot stores the projected closing; once its date passes it is compared with actual liquid cash (difference and %) |
+
+Tests: `tests/integration/forecast.test.ts` (12), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m23-01-forecast-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

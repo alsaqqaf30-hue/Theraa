@@ -275,6 +275,29 @@ test("assets: gold valued from grams and purity; a stock bought at 10 and valued
   await page.screenshot({ path: `${SHOTS}/m19-01-assets-ar.png`, fullPage: true });
 });
 
+test("forecast: horizons change the buckets; break-even; a what-if purchase flags a shortfall without posting", async () => {
+  await page.goto(`/app/w/${ws}/forecast`);
+  await expect(page.getByTestId("forecast-page")).toBeVisible();
+  await page.getByTestId("fc-h-d7").click();
+  await expect(page.getByTestId("fc-bucket")).toHaveCount(8);
+  const opening = await page.getByTestId("fc-opening").textContent();
+  await page.getByTestId("fc-fixed").fill("1000");
+  await page.getByTestId("fc-margin").fill("40");
+  await page.getByTestId("fc-breakeven-calc").click();
+  await expect(page.getByTestId("fc-breakeven-result")).toContainText("2500.00");
+  await page.getByTestId("sc-name").fill("شراء كبير");
+  await page.getByTestId("sc-reserve").fill("0");
+  await page.getByTestId("sc-w-label").fill("سيارة افتراضية");
+  await page.getByTestId("sc-w-amount").fill("100000");
+  await page.getByTestId("sc-save").click();
+  await expect(page.locator('[data-testid="fc-item"][data-status="what_if"]')).toHaveCount(1);
+  await expect(page.getByTestId("fc-shortfall")).toHaveClass(/text-danger/);
+  await expect(page.getByTestId("fc-opening")).toHaveText(opening!);
+  await page.getByTestId("fc-snapshot").click();
+  await expect(page.getByTestId("fc-acc-row")).toHaveCount(1);
+  await page.screenshot({ path: `${SHOTS}/m23-01-forecast-ar.png`, fullPage: true });
+});
+
 test("business: a 1000 invoice is issued, 400 received leaves 600; the print view shows the total", async () => {
   const biz = await createBusiness(page, "شركة تجريبية ذ.م.م");
   await page.goto(`/app/w/${biz}/accounts`);
