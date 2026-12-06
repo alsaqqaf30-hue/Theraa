@@ -64,6 +64,13 @@
       "when": 1796500005000,
       "tag": "0008_phase5_agent_push_calls",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796500006000,
+      "tag": "0009_phase5_alerts_summaries",
+      "breakpoints": true
     }
   ]
 }

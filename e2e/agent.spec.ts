@@ -62,6 +62,25 @@ test("cancel leaves nothing behind", async () => {
   await expect(s).toContainText("45.00");
 });
 
+test("budget alerts and summaries: off by default, saved per user; recurring section on commitments", async () => {
+  await page.goto("/app/settings/reminders");
+  const box = page.getByTestId("alert-settings");
+  await expect(box.getByTestId("alert-budget")).not.toBeChecked();
+  await expect(box.getByTestId("alert-summary")).toHaveValue("off");
+  await box.getByTestId("alert-budget").check();
+  await box.getByTestId("alert-summary").selectOption("weekly");
+  await box.getByTestId("alert-save").click();
+  await expect(box.getByTestId("alert-msg")).toHaveText("تم الحفظ");
+  await page.reload();
+  await expect(page.getByTestId("alert-budget")).toBeChecked();
+  await expect(page.getByTestId("alert-summary")).toHaveValue("weekly");
+  await page.screenshot({ path: `${SHOTS}/ai-04-alerts-settings-ar.png`, fullPage: true });
+
+  await page.goto(`/app/w/${ws}/commitments`);
+  await expect(page.getByTestId("recurring-section")).toBeVisible();
+  await expect(page.getByTestId("recurring-empty")).toBeVisible();
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

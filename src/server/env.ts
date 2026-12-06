@@ -33,6 +33,8 @@ const schema = z
     WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v24.0"),
     WHATSAPP_TEMPLATE_LANG: z.string().regex(/^[a-z]{2}(_[A-Z]{2})?$/).default("ar"),
     WHATSAPP_REMINDER_TEMPLATE: z.string().min(1).optional(),
+    /** Neutral approved template ("لديك تنبيه جديد في ثراء") for alerts/summaries outside the 24h window. */
+    WHATSAPP_NOTICE_TEMPLATE: z.string().min(1).optional(),
     WHATSAPP_SEND_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
     /** Comma-separated E.164 numbers that may receive live messages/calls while testing. */
     CHANNEL_TEST_ALLOWLIST: z.string().default(""),

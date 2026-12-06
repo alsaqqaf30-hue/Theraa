@@ -1,3 +1,4 @@
+import { RecurringSuggestions } from "@/components/capture/AlertSettings";
 import { CommitmentForm, CommitmentStatusButtons, OccurrenceActions } from "@/components/capture/CommitmentsUI";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { fmt } from "@/lib/i18n";
@@ -5,6 +6,7 @@ import { getI18n } from "@/lib/i18n/server";
 import { Money, isCurrencyCode } from "@/lib/money";
 import { listCommitments, upcomingOccurrences } from "@/server/services/commitments";
 import { searchTransactions } from "@/server/services/ledger-ops";
+import { detectRecurring } from "@/server/services/recurring";
 import { getPageWorkspace } from "../access";
 import { captureOptionsView } from "../capture-options";
 
@@ -25,11 +27,13 @@ export default async function CommitmentsPage({ params }: { params: Promise<{ wo
   }
   const canManage = ctx.permissions.has("budgets:write");
   const canPrepare = ctx.permissions.has("transactions:write");
-  const [list, upcoming, options, recent] = await Promise.all([
+  const canRead = ctx.permissions.has("transactions:read");
+  const [list, upcoming, options, recent, recurring] = await Promise.all([
     listCommitments(ctx),
     upcomingOccurrences(ctx),
     captureOptionsView(ctx, locale),
-    canManage && ctx.permissions.has("transactions:read") ? searchTransactions(ctx, { status: "posted", pageSize: 50 }) : Promise.resolve(null),
+    canManage && canRead ? searchTransactions(ctx, { status: "posted", pageSize: 50 }) : Promise.resolve(null),
+    canRead ? detectRecurring(ctx) : Promise.resolve([]),
   ]);
   const candidates = (kind: string) =>
     (recent?.items ?? [])
@@ -94,6 +98,8 @@ export default async function CommitmentsPage({ params }: { params: Promise<{ wo
           </ul>
         )}
       </section>
+
+      {canRead && <RecurringSuggestions t={t.p5} workspaceId={ctx.tenantId} items={recurring} canAdd={canManage} />}
 
       {canManage && <CommitmentForm t={t.p5} ops={t.ops} workspaceId={ctx.tenantId} options={options} today={upcoming.today} />}
     </div>

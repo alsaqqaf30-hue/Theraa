@@ -16,6 +16,7 @@ import { captureOptions, listDrafts, postDraft, saveDrafts, type PreviewItem } f
 import { createCommitment, upcomingOccurrences } from "./commitments";
 import { listAccounts, periodSummary, voidTransaction } from "./ledger";
 import { createTransfer, getTransactionDetail, searchTransactions } from "./ledger-ops";
+import { detectRecurring } from "./recurring";
 import { listWorkspacesForUser } from "./workspaces";
 
 /**
@@ -180,6 +181,11 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
     input_schema: { type: "object", properties: { days: { type: "integer", minimum: 1, maximum: 366 } }, additionalProperties: false },
   },
   {
+    name: "get_recurring_candidates",
+    description: "Detected recurring payments (≥3 similar posted expenses at a steady weekly/monthly/yearly rhythm) that are not yet saved as commitments. Use propose_commitment to suggest adding one.",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
     name: "get_drafts",
     description: "Open (unposted) drafts in this workspace. Drafts have no effect on balances or reports until posted.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
@@ -273,7 +279,7 @@ const SYSTEM_PROMPT = `You are «مساعد ثراء» (the THARAA assistant), a
 How you work:
 - Answer in the user's language (Gulf Arabic or English, or mixed as they write). Be brief and concrete.
 - Every number you state must come from a tool result in this conversation. Name the period and scope with every figure ("posted entries only"). If data is missing, say so instead of estimating. Never invent transactions, balances or rates.
-- Reads: use get_summary, search_transactions, get_accounts, get_budgets, get_upcoming_commitments, get_drafts.
+- Reads: use get_summary, search_transactions, get_accounts, get_budgets, get_upcoming_commitments, get_recurring_candidates, get_drafts.
 - Changes: you cannot change anything yourself. Use a propose_* tool; the app shows the user a confirmation card and nothing happens until they press confirm. After proposing, tell the user to review and confirm the card. Do not claim something was saved, posted or created.
 - When a request is ambiguous (which account, which category, amount, currency, date, or whether it belongs to another workspace), ask one short question or propose with the field left null and say what is missing. "Yesterday/today" are in the workspace timezone given in the context.
 - Insights (comparisons, unusual items, budget suggestions, recurring payments) must cite the actual figures from both periods. Flag unusual items as "worth reviewing", never as fraud. Suggestions are advisory.
@@ -441,6 +447,11 @@ async function runTool(env: ToolEnv, name: string, raw: unknown): Promise<unknow
       const r = await upcomingOccurrences(ctx, i.days ?? 31);
       env.sources.push({ tool: name, label: ar ? `الالتزامات القادمة (${i.days ?? 31} يومًا)` : `Upcoming commitments (${i.days ?? 31} days)` });
       return r;
+    }
+    case "get_recurring_candidates": {
+      const rows = await detectRecurring(ctx);
+      env.sources.push({ tool: name, label: ar ? "المدفوعات المتكررة المكتشفة" : "Detected recurring payments" });
+      return rows.map((c) => ({ description: c.description, amount: c.amount, currency: c.currency, frequency: c.frequency, occurrences: c.occurrences, lastDate: c.lastDate, nextDate: c.nextDate, categoryId: c.categoryId, accountId: c.financialAccountId }));
     }
     case "get_drafts": {
       const rows = await listDrafts(ctx);

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { getEnv } from "@/server/env";
+import { runNotifications } from "@/server/services/notifications";
 import { runDueReminders } from "@/server/services/reminders";
 
 /**
@@ -14,6 +15,8 @@ export async function GET(request: Request) {
   if (!secret || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
     return new Response("forbidden", { status: 403 });
   }
-  const created = await runDueReminders(new Date());
-  return Response.json({ ran: created.length, outcomes: created.map((c) => c.outcome) }, { headers: { "cache-control": "no-store" } });
+  const now = new Date();
+  const created = await runDueReminders(now);
+  const notices = await runNotifications(now);
+  return Response.json({ ran: created.length, outcomes: created.map((c) => c.outcome), notifications: notices.map((n) => `${n.kind}:${n.status}`) }, { headers: { "cache-control": "no-store" } });
 }

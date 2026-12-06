@@ -136,7 +136,7 @@ async function tryLink(phone: string, text: string): Promise<{ outcome: string; 
 
 // ------------------------------------------------------------------ outbound
 
-export type OutboundPurpose = "link_confirmed" | "draft_preview" | "choose_workspace" | "open_app" | "manual_fallback" | "reminder" | "opted_out" | "summary" | "assistant_reply" | "action_result";
+export type OutboundPurpose = "link_confirmed" | "draft_preview" | "choose_workspace" | "open_app" | "manual_fallback" | "reminder" | "opted_out" | "summary" | "assistant_reply" | "action_result" | "notice";
 
 /** Reply buttons (max 3, title ≤ 20 chars, id ≤ 256 chars). */
 export interface WaButton {
@@ -169,13 +169,15 @@ export async function sendWhatsApp(identityId: string | null, phone: string, pur
     else if (!channelNumberAllowed(phone)) [status, errorCode] = ["blocked", "number_not_allowlisted"];
     else if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) [status, errorCode] = ["blocked", "credentials_missing"];
     else if (purpose === "reminder" && !env.WHATSAPP_REMINDER_TEMPLATE) [status, errorCode] = ["blocked", "template_missing"];
-    else if (purpose !== "reminder" && !(await insideServiceWindow(identityId))) [status, errorCode] = ["blocked", "outside_service_window"];
+    else if (purpose !== "reminder" && !(await insideServiceWindow(identityId)) && !(purpose === "notice" && env.WHATSAPP_NOTICE_TEMPLATE)) [status, errorCode] = ["blocked", "outside_service_window"];
     else {
       try {
         const to = phone.slice(1);
+        // Outside the 24h window a proactive notice falls back to the approved neutral template.
+        const template = purpose === "reminder" ? env.WHATSAPP_REMINDER_TEMPLATE : purpose === "notice" && !(await insideServiceWindow(identityId)) ? env.WHATSAPP_NOTICE_TEMPLATE : undefined;
         const body =
-          purpose === "reminder"
-            ? { messaging_product: "whatsapp", to, type: "template", template: { name: env.WHATSAPP_REMINDER_TEMPLATE, language: { code: env.WHATSAPP_TEMPLATE_LANG } } }
+          template
+            ? { messaging_product: "whatsapp", to, type: "template", template: { name: template, language: { code: env.WHATSAPP_TEMPLATE_LANG } } }
             : opts.buttons?.length
               ? { messaging_product: "whatsapp", recipient_type: "individual", to, type: "interactive", interactive: { type: "button", body: { text: text.slice(0, 1024) }, action: { buttons: opts.buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) } } }
               : { messaging_product: "whatsapp", to, type: "text", text: { body: text.slice(0, 4096) } };

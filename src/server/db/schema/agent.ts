@@ -12,7 +12,7 @@
  *   status, outcome). No recording, no transcript, no amount.
  */
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { reminderRuns } from "./capture";
 import { tenants } from "./tenancy";
@@ -94,4 +94,37 @@ export const callSessions = pgTable(
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("call_sessions_provider_call_idx").on(t.providerCallId), index("call_sessions_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Per-user alert and summary preferences (M11-F15, M11-F17). Everything off by default. */
+export const notificationPrefs = pgTable("notification_prefs", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  budgetAlerts: boolean("budget_alerts").notNull().default(false),
+  summaryFrequency: text("summary_frequency").notNull().default("off"),
+  channel: text("channel").notNull().default("push"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [
+  check("notification_prefs_frequency", sql`${t.summaryFrequency} in ('off', 'daily', 'weekly', 'monthly')`),
+  check("notification_prefs_channel", sql`${t.channel} in ('push', 'whatsapp')`),
+]);
+
+/** One row per alert/summary ever sent: the unique key makes every scheduler tick idempotent. No message text. */
+export const notificationLog = pgTable(
+  "notification_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    channel: text("channel").notNull(),
+    status: text("status").notNull(),
+    detail: text("detail"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("notification_log_key_idx").on(t.dedupeKey), index("notification_log_user_idx").on(t.userId, t.createdAt)],
 );

@@ -158,3 +158,14 @@ const assignableRole = z.enum(["admin", "accountant", "manager", "contributor", 
 export const inviteSchema = z.object({ email: z.string().trim().email().max(254), role: assignableRole }).strict();
 export const roleSchema = z.object({ role: assignableRole }).strict();
 export const grantSchema = z.object({ permission: z.string().regex(/^[a-z_]+:[a-z_]+$/).max(60), effect: z.enum(["allow", "deny"]).nullable() }).strict();
+
+// ------------------------------------------------ Phase 5 alerts & summaries (M11-F15/F17)
+
+export const notificationPrefsSchema = z
+  .object({
+    tenantId: uuid.nullable(),
+    budgetAlerts: z.boolean(),
+    summaryFrequency: z.enum(["off", "daily", "weekly", "monthly"]),
+    channel: z.enum(["push", "whatsapp"]),
+  })
+  .strict();

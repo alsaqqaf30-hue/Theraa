@@ -1,0 +1,129 @@
+import "server-only";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { addDays, todayIn } from "@/lib/capture/parse";
+import { Money, isCurrencyCode } from "@/lib/money";
+import { resolveWorkspaceAccess } from "../authz/workspace-access";
+import { getDb } from "../db/client";
+import { notificationLog, notificationPrefs, whatsappIdentities } from "../db/schema";
+import { notFound, validationFailed } from "../errors";
+import { listBudgets } from "./budgets";
+import { periodSummary, workspaceMoneySettings } from "./ledger";
+import { sendPush } from "./push";
+import { sendWhatsApp } from "./whatsapp";
+
+/**
+ * Budget threshold alerts (M11-F15) and scheduled summaries (M11-F17).
+ *
+ * - Everything is off by default; the user opts in per alert type and picks
+ *   the channel (phone notification or WhatsApp) and one workspace.
+ * - Each alert/summary has a dedupe key (budget+month+threshold, or
+ *   frequency+period); the unique log row makes repeated scheduler ticks and
+ *   retries no-ops: one alert per threshold and period.
+ * - Phone notifications carry no amounts (lock screens are visible); they
+ *   say which category crossed which percentage and link into the app.
+ *   WhatsApp carries figures only when the user enabled «ملخصات واتساب».
+ */
+
+export type SummaryFrequency = "off" | "daily" | "weekly" | "monthly";
+export type NotifyChannel = "push" | "whatsapp";
+export const THRESHOLDS = [80, 100] as const;
+const SUMMARY_HOUR = 9; // 09:00 in the workspace timezone
+
+export async function getNotificationPrefs(userId: string) {
+  const [p] = await getDb().select().from(notificationPrefs).where(eq(notificationPrefs.userId, userId));
+  return { tenantId: p?.tenantId ?? null, budgetAlerts: p?.budgetAlerts ?? false, summaryFrequency: (p?.summaryFrequency ?? "off") as SummaryFrequency, channel: (p?.channel ?? "push") as NotifyChannel };
+}
+
+export async function saveNotificationPrefs(userId: string, input: { tenantId: string | null; budgetAlerts: boolean; summaryFrequency: SummaryFrequency; channel: NotifyChannel }) {
+  if (input.tenantId) {
+    const ctx = await resolveWorkspaceAccess(userId, input.tenantId);
+    if (!ctx || !ctx.permissions.has("budgets:read") || !ctx.permissions.has("reports:read")) throw notFound("Workspace not found");
+  }
+  if ((input.budgetAlerts || input.summaryFrequency !== "off") && !input.tenantId) {
+    throw validationFailed([{ path: ["tenantId"], message: "Choose the workspace", code: "required" }]);
+  }
+  const values = { tenantId: input.tenantId, budgetAlerts: input.budgetAlerts, summaryFrequency: input.summaryFrequency, channel: input.channel, updatedAt: new Date() };
+  await getDb().insert(notificationPrefs).values({ userId, ...values }).onConflictDoUpdate({ target: notificationPrefs.userId, set: values });
+  return getNotificationPrefs(userId);
+}
+
+const fmt = (minor: bigint, currency: string) => (isCurrencyCode(currency) ? Money.ofMinor(minor, currency).format("ar") : `${minor} ${currency}`);
+
+async function deliver(userId: string, channel: NotifyChannel, kind: string, dedupeKey: string, msg: { title: string; pushBody: string; waText: string; waFiguresText?: string; url: string }) {
+  const db = getDb();
+  const [claimed] = await db.insert(notificationLog).values({ userId, kind, dedupeKey, channel, status: "dispatching" }).onConflictDoNothing().returning({ id: notificationLog.id });
+  if (!claimed) return null; // already handled: one alert per key
+  let status = "failed";
+  let detail: string | null = null;
+  if (channel === "push") {
+    const r = await sendPush(userId, { title: msg.title, body: msg.pushBody, url: msg.url, tag: dedupeKey });
+    [status, detail] = [r.status, r.detail];
+  } else {
+    const [idn] = await db.select().from(whatsappIdentities).where(and(eq(whatsappIdentities.userId, userId), isNull(whatsappIdentities.revokedAt)));
+    if (!idn) detail = "no_linked_number";
+    else if (!idn.allowReminders) detail = "no_consent";
+    else {
+      const r = await sendWhatsApp(idn.id, idn.phoneE164, "notice", idn.allowSummaries && msg.waFiguresText ? msg.waFiguresText : msg.waText, `notice:${dedupeKey}`);
+      status = r.status === "sent" || r.status === "simulated" ? r.status : "failed";
+      detail = "errorCode" in r ? (r.errorCode ?? null) : null;
+    }
+  }
+  await db.update(notificationLog).set({ status, detail }).where(eq(notificationLog.id, claimed.id));
+  return { kind, dedupeKey, status, detail };
+}
+
+/** Scheduler tick: budget alerts for the current month and any summary that is due. Idempotent. */
+export async function runNotifications(now: Date = new Date()) {
+  const rows = await getDb().select().from(notificationPrefs);
+  const out: NonNullable<Awaited<ReturnType<typeof deliver>>>[] = [];
+  for (const p of rows) {
+    if (!p.tenantId) continue;
+    const ctx = await resolveWorkspaceAccess(p.userId, p.tenantId);
+    if (!ctx || !ctx.permissions.has("budgets:read") || !ctx.permissions.has("reports:read")) continue;
+    const channel = p.channel as NotifyChannel;
+    const { timezone: tz } = await workspaceMoneySettings(ctx);
+    const today = todayIn(tz, now);
+    if (p.budgetAlerts) {
+      const month = today.slice(0, 7);
+      for (const b of await listBudgets(ctx, month)) {
+        const crossed = THRESHOLDS.filter((t) => b.percentUsed >= t).at(-1);
+        if (!crossed) continue;
+        const name = b.categoryNameAr;
+        const r = await deliver(p.userId, channel, "budget_alert", `budget:${b.id}:${month}:${crossed}`, {
+          title: "تنبيه ميزانية",
+          pushBody: crossed >= 100 ? `تجاوزت ميزانية ${name} لهذا الشهر.` : `وصلت ميزانية ${name} إلى ${crossed}٪ هذا الشهر.`,
+          waText: `تنبيه ثراء: ميزانية ${name} ${crossed >= 100 ? "تجاوزت الحد" : `وصلت ${crossed}٪`} لهذا الشهر. التفاصيل في التطبيق.`,
+          waFiguresText: `تنبيه ثراء: ميزانية ${name} لشهر ${month}: صُرف ${fmt(b.spentMinor, b.currency)} من ${fmt(b.budgetMinor, b.currency)} (${b.percentUsed}٪).`,
+          url: `/app/w/${ctx.tenantId}/budgets`,
+        });
+        if (r) out.push(r);
+      }
+    }
+    const freq = p.summaryFrequency as SummaryFrequency;
+    if (freq !== "off") {
+      const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now));
+      const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); // 1 = Monday
+      const due = hour >= SUMMARY_HOUR && (freq === "daily" || (freq === "weekly" && dow === 1) || (freq === "monthly" && today.endsWith("-01")));
+      if (due) {
+        const to = addDays(today, -1);
+        const from = freq === "daily" ? to : freq === "weekly" ? addDays(today, -7) : `${to.slice(0, 7)}-01`;
+        const s = await periodSummary(ctx, from, to);
+        const label = freq === "daily" ? "أمس" : freq === "weekly" ? "الأسبوع الماضي" : "الشهر الماضي";
+        const top = s.expenseByCategory.slice(0, 3).map((c) => `${c.nameAr} ${fmt(c.totalMinor, s.currency)}`).join("، ");
+        const r = await deliver(p.userId, channel, "summary", `summary:${p.userId}:${p.tenantId}:${freq}:${from}`, {
+          title: "ملخص ثراء",
+          pushBody: `ملخص ${label} جاهز. اضغط للعرض.`,
+          waText: `ملخص ثراء لـ${label} جاهز في التطبيق.`,
+          waFiguresText: `ملخص ثراء (${label}، ${from} إلى ${to}، قيود مرحّلة فقط): المصروفات ${fmt(s.expenseMinor, s.currency)}، الدخل ${fmt(s.incomeMinor, s.currency)}${top ? `. الأعلى: ${top}` : ""}.`,
+          url: `/app/w/${ctx.tenantId}/reports`,
+        });
+        if (r) out.push(r);
+      }
+    }
+  }
+  return out;
+}
+
+export async function recentNotifications(userId: string) {
+  return getDb().select().from(notificationLog).where(eq(notificationLog.userId, userId)).orderBy(desc(notificationLog.createdAt)).limit(15);
+}
