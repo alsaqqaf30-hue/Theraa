@@ -80,6 +80,7 @@ export const ar = {
     budgets: "الميزانية",
     assistant: "المساعد",
     commitments: "الالتزامات",
+    calendar: "التقويم",
     members: "الأعضاء",
     overview: "نظرة عامة",
     accounts: "الحسابات",

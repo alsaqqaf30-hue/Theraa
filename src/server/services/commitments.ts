@@ -192,11 +192,16 @@ export async function listCommitments(ctx: WorkspaceContext, db: DbExecutor = ge
  * past ones are `overdue`; resolved ones show their stored state.
  */
 export async function upcomingOccurrences(ctx: WorkspaceContext, days = 31, db: DbExecutor = getDb()): Promise<{ today: string; items: OccurrenceView[] }> {
+  const { timezone } = await workspaceMoneySettings(ctx, db);
+  const today = todayIn(timezone);
+  return occurrencesInRange(ctx, addDays(today, -LOOKBACK_DAYS), addDays(today, Math.max(1, Math.min(366, days))), db);
+}
+
+/** Planned + resolved occurrences between two dates (inclusive), with moves applied (M13 calendar, M14). */
+export async function occurrencesInRange(ctx: WorkspaceContext, from: string, to: string, db: DbExecutor = getDb()): Promise<{ today: string; items: OccurrenceView[] }> {
   assertPermission(ctx, "budgets:read");
   const { timezone } = await workspaceMoneySettings(ctx, db);
   const today = todayIn(timezone);
-  const from = addDays(today, -LOOKBACK_DAYS);
-  const to = addDays(today, Math.max(1, Math.min(366, days)));
   const rows = await db.select().from(commitments).where(and(eq(commitments.tenantId, ctx.tenantId), eq(commitments.status, "active")));
   if (rows.length === 0) return { today, items: [] };
   const resolved = await db

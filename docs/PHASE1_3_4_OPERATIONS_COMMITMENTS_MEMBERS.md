@@ -37,6 +37,25 @@ skipped, one per commitment per date). Actual reports read the ledger only, so a
 | M14-F10 analytics | PARTIAL | Annualised cost per currency (50 monthly + 120 yearly = 720 tested); no upcoming increases or recurring share |
 | M14-F04 detection, M14-F05 trial alerts | NOT BUILT | |
 
+## 2b. Financial calendar (M13, added 2026-12-06)
+
+Page «التقويم» (`/app/w/<id>/calendar`, API `GET /api/v1/workspaces/<id>/calendar?month=|day=`). Day totals use the
+**report rule** (posted/reconciled, live entries, functional amounts, no transfers, drafts never count), so a day
+reconciles with its drill-down list and with Reports. Planned commitments and trial/cancel dates are events, never money.
+
+| ID | Status | Notes |
+|---|---|---|
+| M13-F01 monthly calendar | BUILT + TESTED | Month grid (Monday first), spent/income per day, a dot for days with due dates; two expenses on a day show their sum |
+| M13-F02 week / day | BUILT + TESTED | Week view (7 local dates, Monday–Sunday) with events listed; day = drill-down below |
+| M13-F03 day drill-down | BUILT + TESTED | Click a day: its posted entries (sum = day total) and its due items, link to commitments |
+| M13-F04 due-date calendar | PARTIAL | Bills/subscriptions/expected income with planned/overdue/drafted/paid/skipped; paid updates on match/post. **Loan instalments and card dues not shown (no loans/cards modules yet).** |
+| M13-F05 filters | BUILT + TESTED | Workspace = the open one (business never shows personal), account, show (all / transactions / due dates), due status (unpaid / paid) |
+| M13-F06 create / reschedule | PARTIAL | Move one occurrence (M14-F07) from the commitments page; **reminder-only calendar events not built** |
+| M13-F07 reminder scheduling | PARTIAL | Lead time (0–7 days), workspace timezone, channel (push/WhatsApp); **quiet hours not built** |
+| M13-F08 ICS export | NOT BUILT | |
+
+Tests: `tests/integration/calendar.test.ts` (6), E2E calendar in `e2e/agent.spec.ts`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
