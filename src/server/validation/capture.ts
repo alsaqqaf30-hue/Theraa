@@ -123,6 +123,7 @@ export const transactionQuerySchema = z.object({
   minAmount: z.string().regex(/^\d{1,13}([.,]\d{1,3})?$/).optional(),
   maxAmount: z.string().regex(/^\d{1,13}([.,]\d{1,3})?$/).optional(),
   sort: z.enum(["date_desc", "date_asc", "amount_desc", "amount_asc", "description_asc"]).optional(),
+  tag: z.string().trim().max(31).optional(),
   page: z.coerce.number().int().min(1).max(10000).optional(),
   pageSize: z.coerce.number().int().min(1).max(100).optional(),
 });
@@ -175,3 +176,12 @@ export const notificationPrefsSchema = z
   .strict();
 
 export const recurringDismissSchema = z.object({ key: z.string().min(1).max(400) }).strict();
+
+// ------------------------------------------------ M06-F14 tags & notes, M06-F17 duplicates
+
+export const transactionMetaSchema = z
+  .object({ notes: z.string().max(1000).nullable().optional(), tags: z.array(z.string().max(40)).max(20).optional() })
+  .strict()
+  .refine((v) => v.notes !== undefined || v.tags !== undefined, { message: "Nothing to change" });
+
+export const keepDuplicatesSchema = z.object({ ids: z.array(uuid).min(2).max(10) }).strict();

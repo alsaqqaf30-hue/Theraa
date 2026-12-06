@@ -88,6 +88,21 @@ test("budget alerts and summaries: off by default, saved per user; recurring sec
   await expect(page.getByTestId("recurring-empty")).toBeVisible();
 });
 
+test("tags and notes on a posted entry; the tag chip filters the list", async () => {
+  await page.goto(`/app/w/${ws}/transactions`);
+  const row = page.getByTestId("txn-row").first();
+  await row.getByTestId("tags-edit").click();
+  await row.getByTestId("tags-input").fill("عمل، #سفر");
+  await row.getByTestId("notes-input").fill("غداء مع عميل");
+  await row.getByTestId("tags-save").click();
+  await expect(row.getByTestId("tag-chip")).toHaveCount(2);
+  await expect(row.getByTestId("txn-notes")).toContainText("غداء مع عميل");
+  await page.screenshot({ path: `${SHOTS}/m06-01-tags-notes-ar.png`, fullPage: true });
+  await row.getByTestId("tag-chip").filter({ hasText: "سفر" }).click();
+  await expect(page).toHaveURL(/tag=/);
+  await expect(page.getByTestId("txn-row")).toHaveCount(1);
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

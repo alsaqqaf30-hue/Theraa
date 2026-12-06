@@ -153,6 +153,21 @@ export const p5Ar = {
     unsupported: "هذا المتصفح لا يدعم الإشعارات. على الآيفون أضف ثراء إلى الشاشة الرئيسية أولًا.",
     unconfigured: "الإشعارات غير مفعّلة على الخادم بعد (مفاتيح VAPID غير مضبوطة).",
   },
+  tags: {
+    edit: "وسوم وملاحظات",
+    tags: "الوسوم (افصل بفاصلة)",
+    placeholder: "سفر، عميل",
+    notes: "ملاحظة",
+    save: "حفظ",
+    cancel: "إلغاء",
+    filter: "وسم",
+  },
+  duplicates: {
+    title: "عمليات قد تكون مكررة",
+    subtitle: "نفس المبلغ والحساب والتاريخ. إذا كانت كلها صحيحة (مثلًا قهوتين بنفس السعر) اضغط «الإبقاء عليها»، وإذا كانت مكررة فعلًا ألغِ الزائدة من القائمة تحت.",
+    keep: "كلها صحيحة، الإبقاء عليها",
+    voidHint: "الإلغاء يتم بزر «إلغاء القيد» على العملية الزائدة، ويبقى في السجل.",
+  },
   alerts: {
     title: "تنبيهات الميزانية والملخصات",
     subtitle: "تنبيه عند وصول ميزانية فئة إلى ٨٠٪ وعند تجاوزها، وملخص دوري لمصروفاتك. كلها مقفلة حتى تفعّلها.",
@@ -403,6 +418,21 @@ export const p5En: P5Dictionary = {
     denied: "Notifications are blocked in browser settings. Allow them in device settings and retry.",
     unsupported: "This browser does not support notifications. On iPhone, add THARAA to the Home Screen first.",
     unconfigured: "Notifications are not enabled on the server yet (VAPID keys not set).",
+  },
+  tags: {
+    edit: "Tags & notes",
+    tags: "Tags (comma separated)",
+    placeholder: "travel, client",
+    notes: "Note",
+    save: "Save",
+    cancel: "Cancel",
+    filter: "Tag",
+  },
+  duplicates: {
+    title: "Possible duplicates",
+    subtitle: "Same amount, account and date. If they are all real (e.g. two coffees at the same price) choose “Keep them”; if one is a real duplicate, void the extra one in the list below.",
+    keep: "All correct, keep them",
+    voidHint: "Voiding uses the “Void” button on the extra transaction and stays in the history.",
   },
   alerts: {
     title: "Budget alerts & summaries",

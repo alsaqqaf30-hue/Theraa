@@ -14,6 +14,7 @@ import {
   ledgerAccounts,
   transactionSources,
   transactions,
+  transactionTags,
 } from "../db/schema";
 import { conflict, notFound, validationFailed } from "../errors";
 import {
@@ -305,6 +306,8 @@ export interface TxnQuery {
   minAmount?: string;
   maxAmount?: string;
   sort?: TxnSort;
+  /** M06-F14: only transactions carrying this tag. */
+  tag?: string;
   page?: number;
   pageSize?: number;
 }
@@ -328,6 +331,8 @@ export interface TxnListRow {
   refundOf: string | null;
   refundedMinor: bigint;
   version: number;
+  notes: string | null;
+  tags: string[];
 }
 
 const decimalToMinorAny = (s: string) => {
@@ -370,6 +375,7 @@ export async function searchTransactions(ctx: WorkspaceContext, query: TxnQuery 
       or(
         ilike(transactions.description, pat),
         ilike(transactions.notes, pat),
+        sql`exists (select 1 from transaction_tags tg where tg.transaction_id = ${transactions.id} and tg.tenant_id = ${ctx.tenantId} and tg.tag ilike ${pat})`,
         sql`exists (select 1 from journal_entry_lines l join journal_entries e on e.id = l.journal_entry_id
           left join categories c on c.id = l.category_id and c.tenant_id = l.tenant_id
           left join financial_accounts fa on fa.ledger_account_id = l.ledger_account_id and fa.tenant_id = l.tenant_id
@@ -378,6 +384,8 @@ export async function searchTransactions(ctx: WorkspaceContext, query: TxnQuery 
       )!,
     );
   }
+  const tag = query.tag?.trim().replace(/^#+/, "").toLowerCase();
+  if (tag) conds.push(sql`exists (select 1 from transaction_tags tg where tg.transaction_id = ${transactions.id} and tg.tenant_id = ${ctx.tenantId} and tg.tag = ${tag})`);
   const where = and(...conds);
   const order = (() => {
     switch (query.sort ?? "date_desc") {
@@ -450,6 +458,7 @@ async function decorate(ctx: WorkspaceContext, rows: { t: typeof transactions.$i
     .from(transactions)
     .where(and(eq(transactions.tenantId, ctx.tenantId), eq(transactions.kind, "refund"), inArray(transactions.reversesTransactionId, ids), inArray(transactions.status, ["posted", "reconciled"])))
     .groupBy(transactions.reversesTransactionId);
+  const tagRows = await db.select({ id: transactionTags.transactionId, tag: transactionTags.tag }).from(transactionTags).where(and(eq(transactionTags.tenantId, ctx.tenantId), inArray(transactionTags.transactionId, ids))).orderBy(asc(transactionTags.tag));
   return rows.map(({ t, meta }) => {
     let mine = lines.filter((l) => l.transactionId === t.id);
     if (mine.length === 0) {
@@ -480,6 +489,8 @@ async function decorate(ctx: WorkspaceContext, rows: { t: typeof transactions.$i
       refundOf: t.reversesTransactionId,
       refundedMinor: BigInt(refunds.find((r) => r.of === t.id)?.total ?? "0"),
       version: t.version,
+      notes: t.notes,
+      tags: tagRows.filter((r) => r.id === t.id).map((r) => r.tag),
     };
   });
 }

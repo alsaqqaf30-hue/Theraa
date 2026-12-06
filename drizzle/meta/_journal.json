@@ -78,6 +78,13 @@
       "when": 1796500007000,
       "tag": "0010_phase5_bills_thresholds_dismiss",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796500008000,
+      "tag": "0011_m06_tags_duplicates",
+      "breakpoints": true
     }
   ]
 }

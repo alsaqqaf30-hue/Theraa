@@ -13,8 +13,10 @@ Status words: **BUILT + TESTED** (automated test evidence named), **PARTIAL** (w
 | M06-F06 | Refund | BUILT + TESTED (expenses) | Linked to the original (`reverses_transaction_id`), DR original account / CR original category at the **original FX snapshot**. Total refunds can never exceed the purchase. Original cannot be voided while a refund is live. | 100 − 30 → 70 test, over-refund test, E2E refund |
 | M06-F07 | Edit posted | BUILT + TESTED (expense/income) | Reverses the live entry on its own date and posts a corrected entry on the same transaction; audit keeps before/after and the reason; optimistic version check. Needs `transactions:post` + `transactions:void`. | category-change totals test, period-move test, stale-version 409, E2E edit |
 | M06-F08 | Void | BUILT + TESTED (from earlier) · restore NOT BUILT | — | `capture.test.ts` |
-| M06-F09 | Search | BUILT + TESTED | Description, notes, category name, account name (case-insensitive). | unique-merchant test |
-| M06-F10 | Filters | PARTIAL | Date, account, category (incl. subcategories), type, status, min/max amount. **No tag filter** (tags not built). Amount compares in each transaction's own currency. Workspace = the open workspace. | intersection test |
+| M06-F09 | Search | BUILT + TESTED | Description, notes, tags, category name, account name (case-insensitive). | unique-merchant test, tag/notes search test |
+| M06-F10 | Filters | BUILT + TESTED | Date, account, category (incl. subcategories), type, status, min/max amount, **tag** (added 2026-12-06). Amount compares in each transaction's own currency. Workspace = the open workspace. | intersection test, tag filter test, E2E chip → filter |
+| M06-F14 | Tags and notes | BUILT + TESTED (2026-12-06) | «وسوم وملاحظات» on each transaction: up to 10 tags (trimmed, `#` dropped, lower-cased, de-duplicated) + a note. Labels only: the journal and every total stay the same, a transaction tagged travel and client stays one transaction. Tag chips link to the tag filter. Needs `transactions:write`; audited (`transaction.meta_updated`). Table `transaction_tags` (migration 0011). | `tags-duplicates.test.ts` (4), E2E tags |
+| M06-F17 | Duplicate review | BUILT + TESTED (2026-12-06) | Transactions page shows «عمليات قد تكون مكررة» when 2+ posted expense/income entries in the last 90 days share kind, account, date, amount and currency. «كلها صحيحة، الإبقاء عليها» records the pairs in `duplicate_exceptions` (no ledger change, audited); a new equal entry reopens the group; a real duplicate is removed with the normal Void. No reference field exists yet, so reference is not part of the match. | `tags-duplicates.test.ts` (4) |
 | M06-F11 | Sort + paging | BUILT + TESTED | Date, amount, description (stand-in for merchant), always tie-broken by created_at + id. | no-skip/no-repeat paging test, E2E paging |
 
 ## 2. Phase 3 commitments (M14)
@@ -48,7 +50,7 @@ skipped, one per commitment per date). Actual reports read the ledger only, so a
 
 ## 4. Not done, by name
 
-- Phase 1: void **restore**; editing transfers/refunds (void and re-enter instead); refunds of income; transfer between two non-base currencies; tags and notes UI (M06-F14); merchant directory (M06-F13); attachments (M06-F15); bulk classification (M06-F16); duplicate review (M06-F17).
+- Phase 1: void **restore**; editing transfers/refunds (void and re-enter instead); refunds of income; transfer between two non-base currencies; merchant directory (M06-F13); attachments (M06-F15); bulk classification (M06-F16).
 - Phase 2: Excel import and statement OCR (unchanged: not built).
 - Phase 3: daily/custom recurrence; reschedule one occurrence; recurring detection; trial/renewal alerts; auto-post; recurring analytics beyond annualised cost; commitments are not shown inside the budget screen.
 - Phase 4: ownership transfer with re-authentication; family shared workspace; per-account/category permission scoping; approval thresholds; real invitation email (needs D09); after signing in, the invite link must be opened again (no automatic return).
