@@ -461,6 +461,7 @@ export async function netWorth(ctx: WorkspaceContext, asOf?: string) {
     otherAssets: dec(other, base),
     receivables: dec(receivables, base),
     liabilities: dec(liabilities, base),
+    liabilitiesMinor: liabilities,
     netWorth: dec(total, base),
     netWorthMinor: total,
     bookNetAssets: dec(book, base),

@@ -148,6 +148,13 @@
       "when": 1796500017000,
       "tag": "0020_investments_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796500018000,
+      "tag": "0021_report_views",
+      "breakpoints": true
     }
   ]
 }

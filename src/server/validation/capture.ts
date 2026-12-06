@@ -434,3 +434,16 @@ export const assetActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("valuation"), date, value: decimal, note: z.string().max(200).nullish() }).strict(),
 ]);
 export const asOfQuerySchema = z.object({ asOf: date.optional() });
+
+// ------------------------------------------------ M22 reports
+
+export const reportQuerySchema = z.object({
+  from: date.optional(),
+  to: date.optional(),
+  compareFrom: date.optional(),
+  compareTo: date.optional(),
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  a: date.optional(),
+  b: date.optional(),
+});
+export const reportViewSchema = z.object({ name: z.string().trim().min(1).max(60), params: z.record(z.string(), z.string().max(10)) }).strict();

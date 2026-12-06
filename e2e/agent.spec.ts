@@ -227,6 +227,27 @@ test("goals extras: milestones and a challenge on a goal; a jamiya contribution 
   await page.screenshot({ path: `${SHOTS}/m18-02-goals-extras-ar.png`, fullPage: true });
 });
 
+test("reports: analytics, comparison and a saved view that reloads the same filters", async () => {
+  await page.goto(`/app/w/${ws}/reports`);
+  await expect(page.getByTestId("analytics")).toBeVisible();
+  await expect(page.getByTestId("an-cashflow")).toBeVisible();
+  const months = await page.getByTestId("an-month").count();
+  expect(months).toBeGreaterThanOrEqual(1);
+  const from = await page.getByTestId("reports-page").getAttribute("data-from");
+  await page.getByTestId("an-cmp-from").fill("2025-01-01");
+  await page.getByTestId("an-cmp-to").fill("2025-01-31");
+  await page.getByTestId("an-cmp-show").click();
+  await expect(page.getByTestId("an-compare")).toBeVisible();
+  await page.getByTestId("report-view-name").fill("مقارنة يناير");
+  await page.getByTestId("report-view-save").click();
+  await expect(page.getByTestId("report-view-link")).toHaveText("مقارنة يناير");
+  await page.screenshot({ path: `${SHOTS}/m22-01-analytics-ar.png`, fullPage: true });
+  await page.goto(`/app/w/${ws}/reports`);
+  await page.getByTestId("report-view-link").click();
+  await expect(page.getByTestId("an-compare")).toBeVisible();
+  await expect(page.getByTestId("reports-page")).toHaveAttribute("data-from", from!);
+});
+
 test("assets: gold valued from grams and purity; a stock bought at 10 and valued at 12 shows 2 unrealized", async () => {
   await page.goto(`/app/w/${ws}/assets`);
   await expect(page.getByTestId("assets-empty")).toBeVisible();

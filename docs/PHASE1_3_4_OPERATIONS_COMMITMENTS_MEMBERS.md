@@ -217,6 +217,39 @@ A new account kind «استثمار» (investment / broker account) was added to
 Note: an asset entered as already owned with no cost shows its whole value as unrealized gain (cost 0). Tests:
 `tests/integration/assets.test.ts` (11), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m19-01-assets-ar.png`.
 
+## 2i. Reports and analytics (M22, added 2026-12-06)
+
+The Reports page (`/app/w/<id>/reports`) gained an «تحليلات» section. API: `/api/v1/workspaces/<id>/reports/{analytics|compare|budget-variance|tags|cash-flow|net-worth-history|balance-sheet|export}`
+(query `from`, `to`, `compareFrom`, `compareTo`, `month`, `a`, `b`) and `/report-views` (GET/POST, DELETE `/<viewId>`). Table `report_views` (migration 0021).
+Same counting rule as the main report (posted/reconciled, finalized, no reversals, transfers excluded, base-currency amounts).
+Definitions: monthly average = total ÷ months the range touches; % change N/A when the baseline ≤ 0 (absolute change still shown);
+ratio N/A at zero income; daily average = total ÷ days (inclusive), weekend = Saturday + Sunday.
+
+| ID | Status | Notes |
+|---|---|---|
+| M22-F01 income report | BUILT + TESTED | Totals, monthly average, share and count by category |
+| M22-F02 expense report | BUILT + TESTED | Same; refunds net into their category |
+| M22-F03 savings report | BUILT + TESTED | 1000 − 800 = 200 surplus; a savings transfer is not an expense; goal contributions shown apart |
+| M22-F04 expense ratio | BUILT + TESTED | 800/1000 = 80%; zero income = N/A |
+| M22-F05 period comparison | BUILT + TESTED | Any two ranges: totals, category totals, monthly averages, change |
+| M22-F06 % change | BUILT + TESTED | 100 → 120 = +20%; 0 → 120 = N/A with +120 |
+| M22-F07 budget variance | BUILT + TESTED | Target 96, actual 120 → +24, +25%, 125% (same arithmetic as 80/100) |
+| M22-F08 monthly comparison | BUILT + TESTED | Every month in the range, zero months included, income/expense/savings bars |
+| M22-F09 waterfall | PARTIAL | Income → each expense category → surplus as a table with running totals (data accessible); no graphical waterfall chart |
+| M22-F10 category breakdown | BUILT + TESTED | Each category links to the transaction list filtered to that category and period |
+| M22-F11 merchant report | NOT BUILT | Needs the merchant directory/aliases (M06-F13, not built) |
+| M22-F12 daily patterns | BUILT + TESTED | 800 over Mon–Sun = 114.29/day over 7 days; weekday/weekend averages with their day counts |
+| M22-F13 cash flow statement | BUILT + TESTED | Opening + operating + investing + financing (+ opening balances typed in) = closing |
+| M22-F14 net worth history | PARTIAL | Month-end values with stale-valuation counts (list); no line chart |
+| M22-F15 job / cost-centre | BUILT + TESTED | By transaction tag; untagged row; totals reconcile. A transaction with several tags counts under its first tag |
+| M22-F16 balance sheet comparison | BUILT + TESTED | Assets, liabilities, equity (incl. accumulated earnings) at two dates; change = closing − opening; balances |
+| M22-F17 exports | PARTIAL | CSV with workspace, period, currency and basis lines (needs `data:export`); spreadsheet formula injection guarded. No XLSX/PDF |
+| M22-F18 saved views | PARTIAL | Per-user filter presets (dates only) that reload live figures; layouts not configurable |
+| M22-F19 scheduled delivery | (unchanged) | Daily/weekly/monthly summaries from M11-F17 |
+| M22-F20 legacy parity | NOT BUILT | Needs Excel import (not built) |
+
+Tests: `tests/integration/reports.test.ts` (13), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m22-01-analytics-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
