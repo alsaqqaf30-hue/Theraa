@@ -1,7 +1,13 @@
 import { z } from "zod";
 
 const uuid = z.string().uuid();
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
+const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }, "Not a real calendar date");
 const amount = z.string().trim().min(1).max(32);
 
 export const captureTextSchema = z.object({ text: z.string().trim().min(1).max(500) }).strict();
@@ -143,15 +149,20 @@ export const commitmentSchema = z
     startDate: date,
     endDate: date.nullish(),
     monthEndRule: z.enum(["last_day", "skip"]).optional(),
+    trialEndsOn: date.nullish(),
+    cancelBy: date.nullish(),
   })
   .strict();
+
+export const commitmentDeadlinesSchema = z.object({ trialEndsOn: date.nullable(), cancelBy: date.nullable() }).strict();
 
 export const commitmentStatusSchema = z.object({ status: z.enum(["active", "paused", "cancelled"]) }).strict();
 
 export const occurrenceActionSchema = z
-  .object({ action: z.enum(["prepare", "skip", "match"]), dueDate: date, transactionId: uuid.optional() })
+  .object({ action: z.enum(["prepare", "skip", "match", "reschedule"]), dueDate: date, transactionId: uuid.optional(), newDate: date.optional() })
   .strict()
-  .refine((v) => v.action !== "match" || !!v.transactionId, { message: "transactionId is required to match", path: ["transactionId"] });
+  .refine((v) => v.action !== "match" || !!v.transactionId, { message: "transactionId is required to match", path: ["transactionId"] })
+  .refine((v) => v.action !== "reschedule" || !!v.newDate, { message: "newDate is required to reschedule", path: ["newDate"] });
 
 // ------------------------------------------------ Phase 4 members (M24)
 

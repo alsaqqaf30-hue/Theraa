@@ -1,5 +1,5 @@
 import { RecurringSuggestions } from "@/components/capture/AlertSettings";
-import { CommitmentForm, CommitmentStatusButtons, OccurrenceActions } from "@/components/capture/CommitmentsUI";
+import { CommitmentDeadlines, CommitmentForm, CommitmentStatusButtons, OccurrenceActions } from "@/components/capture/CommitmentsUI";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { fmt } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
@@ -53,8 +53,11 @@ export default async function CommitmentsPage({ params }: { params: Promise<{ wo
           <ul className="card divide-y divide-border" data-testid="upcoming-list">
             {upcoming.items.map((o) => (
               <li key={`${o.commitmentId}-${o.dueDate}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm" data-testid="occurrence-row" data-state={o.state}>
-                <span className="tabular w-24 text-muted" dir="ltr">{o.dueDate}</span>
-                <span className="min-w-0 flex-1 font-medium">{o.name}</span>
+                <span className="tabular w-24 text-muted" dir="ltr">{o.movedTo ?? o.dueDate}</span>
+                <span className="min-w-0 flex-1 font-medium">
+                  {o.name}
+                  {o.movedTo && <span className="block text-xs font-normal text-muted" data-testid="occ-moved">{t.p5.deadlines.movedFrom.replace("{date}", o.dueDate)}</span>}
+                </span>
                 <span className="tabular font-semibold">{o.kind === "income" ? "+" : "−"}{o.amount} {o.currency}</span>
                 <span className={`chip ${stateTone[o.state]}`} data-testid="occurrence-state">{c.states[o.state]}</span>
                 <OccurrenceActions t={t.p5} ops={t.ops} workspaceId={ctx.tenantId} commitmentId={o.commitmentId} dueDate={o.dueDate} state={o.state} canPrepare={canPrepare} canManage={canManage} candidates={candidates(o.kind)} />
@@ -92,6 +95,9 @@ export default async function CommitmentsPage({ params }: { params: Promise<{ wo
                   </span>
                 </span>
                 <span className="chip bg-surface-2 text-muted">{c.status[x.status]}</span>
+                {x.kind === "expense" && x.status !== "cancelled" && (
+                  <CommitmentDeadlines t={t.p5} workspaceId={ctx.tenantId} id={x.id} trialEndsOn={x.trialEndsOn} cancelBy={x.cancelBy} canManage={canManage} />
+                )}
                 {canManage && <CommitmentStatusButtons t={t.p5} ops={t.ops} workspaceId={ctx.tenantId} id={x.id} status={x.status} />}
               </li>
             ))}

@@ -11,7 +11,7 @@ const errText = (t: P5, err: unknown) => (err instanceof ApiClientError ? `${t.d
 export function CommitmentForm({ t, ops, workspaceId, options, today }: { t: P5; ops: Ops; workspaceId: string; options: CaptureOptionsView; today: string }) {
   const router = useRouter();
   const c = ops.commitments;
-  const blank = { kind: "expense" as "expense" | "income", name: "", amount: "", currency: options.baseCurrency, categoryId: "", financialAccountId: "", frequency: "monthly" as "once" | "weekly" | "monthly" | "yearly", interval: "1", startDate: today, endDate: "", monthEndRule: "last_day" as "last_day" | "skip" };
+  const blank = { kind: "expense" as "expense" | "income", name: "", amount: "", currency: options.baseCurrency, categoryId: "", financialAccountId: "", frequency: "monthly" as "once" | "weekly" | "monthly" | "yearly", interval: "1", startDate: today, endDate: "", monthEndRule: "last_day" as "last_day" | "skip", trialEndsOn: "", cancelBy: "" };
   const [v, setV] = useState(blank);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +39,8 @@ export function CommitmentForm({ t, ops, workspaceId, options, today }: { t: P5;
               startDate: v.startDate,
               endDate: v.endDate || null,
               monthEndRule: v.monthEndRule,
+              trialEndsOn: v.kind === "expense" ? v.trialEndsOn || null : null,
+              cancelBy: v.kind === "expense" ? v.cancelBy || null : null,
             },
           });
           setV(blank);
@@ -99,6 +101,18 @@ export function CommitmentForm({ t, ops, workspaceId, options, today }: { t: P5;
             <label className="field-label" htmlFor="c-end">{c.end}</label>
             <input id="c-end" type="date" className="field-input text-start" dir="ltr" value={v.endDate} onChange={(e) => set({ endDate: e.target.value })} />
           </div>
+        )}
+        {v.kind === "expense" && v.frequency !== "once" && (
+          <>
+            <div>
+              <label className="field-label" htmlFor="c-trial">{t.deadlines.trial}</label>
+              <input id="c-trial" type="date" className="field-input text-start" dir="ltr" value={v.trialEndsOn} onChange={(e) => set({ trialEndsOn: e.target.value })} data-testid="commitment-trial" />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="c-cancelby">{t.deadlines.cancelBy}</label>
+              <input id="c-cancelby" type="date" className="field-input text-start" dir="ltr" value={v.cancelBy} onChange={(e) => set({ cancelBy: e.target.value })} data-testid="commitment-cancel-by" />
+            </div>
+          </>
         )}
         {(v.frequency === "monthly" || v.frequency === "yearly") && (
           <div className="sm:col-span-2">
@@ -161,6 +175,8 @@ export function OccurrenceActions({
   const [error, setError] = useState<string | null>(null);
   const [matching, setMatching] = useState(false);
   const [txn, setTxn] = useState("");
+  const [moving, setMoving] = useState(false);
+  const [newDate, setNewDate] = useState(dueDate);
   const act = async (body: Record<string, unknown>, note?: string) => {
     setPending(true);
     setError(null);
@@ -187,6 +203,24 @@ export function OccurrenceActions({
         <button type="button" className="btn-ghost min-h-9 px-2 text-xs" disabled={pending} onClick={() => act({ action: "skip" })} data-testid="occ-skip">
           {c.skip}
         </button>
+      )}
+      {canManage && !moving && (
+        <button type="button" className="btn-ghost min-h-9 px-2 text-xs" onClick={() => setMoving(true)} data-testid="occ-move">
+          {t.deadlines.move}
+        </button>
+      )}
+      {moving && (
+        <form
+          className="flex flex-wrap items-center gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setMoving(false);
+            void act({ action: "reschedule", newDate });
+          }}
+        >
+          <input type="date" aria-label={t.deadlines.moveTo} required className="field-input min-h-9 py-1 text-xs" dir="ltr" value={newDate} onChange={(e) => setNewDate(e.target.value)} data-testid="occ-move-date" />
+          <button type="submit" className="btn-secondary min-h-9 px-2 text-xs" disabled={pending} data-testid="occ-move-confirm">✓</button>
+        </form>
       )}
       {canManage && candidates.length > 0 && !matching && (
         <button type="button" className="btn-ghost min-h-9 px-2 text-xs" onClick={() => setMatching(true)} data-testid="occ-match">
@@ -238,6 +272,51 @@ export function CommitmentStatusButtons({ t, ops, workspaceId, id, status }: { t
       )}
       <button type="button" className="btn-ghost min-h-9 px-2 text-xs text-danger" onClick={() => setStatus("cancelled")} data-testid="commitment-cancel">{c.cancel}</button>
       {error && <span className="text-xs text-danger">{error}</span>}
+    </span>
+  );
+}
+
+/** M14-F05: trial end / cancel-by dates on an existing commitment. */
+export function CommitmentDeadlines({ t, workspaceId, id, trialEndsOn, cancelBy, canManage }: { t: P5; workspaceId: string; id: string; trialEndsOn: string | null; cancelBy: string | null; canManage: boolean }) {
+  const router = useRouter();
+  const d = t.deadlines;
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState({ trialEndsOn: trialEndsOn ?? "", cancelBy: cancelBy ?? "" });
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="flex w-full flex-wrap items-center gap-1.5 text-xs">
+      {trialEndsOn && <span className="chip bg-accent-soft text-accent-ink" data-testid="trial-chip">{d.trialChip.replace("{date}", trialEndsOn)}</span>}
+      {cancelBy && <span className="chip bg-danger-soft text-danger" data-testid="cancel-by-chip">{d.cancelByChip.replace("{date}", cancelBy)}</span>}
+      {canManage && !open && (
+        <button type="button" className="font-semibold text-accent-ink underline" onClick={() => setOpen(true)} data-testid="deadlines-edit">{d.edit}</button>
+      )}
+      {open && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError(null);
+            try {
+              await api(`/workspaces/${workspaceId}/commitments/${id}`, { method: "PUT", body: { trialEndsOn: v.trialEndsOn || null, cancelBy: v.cancelBy || null } });
+              setOpen(false);
+              router.refresh();
+            } catch (err) {
+              setError(errText(t, err));
+            }
+          }}
+        >
+          <label>
+            <span className="field-label">{d.trial}</span>
+            <input type="date" className="field-input min-h-9 py-1" dir="ltr" value={v.trialEndsOn} onChange={(e) => setV({ ...v, trialEndsOn: e.target.value })} data-testid="deadline-trial" />
+          </label>
+          <label>
+            <span className="field-label">{d.cancelBy}</span>
+            <input type="date" className="field-input min-h-9 py-1" dir="ltr" value={v.cancelBy} onChange={(e) => setV({ ...v, cancelBy: e.target.value })} data-testid="deadline-cancel-by" />
+          </label>
+          <button type="submit" className="btn-secondary min-h-9 px-2" data-testid="deadlines-save">{d.save}</button>
+        </form>
+      )}
+      {error && <span className="text-danger">{error}</span>}
     </span>
   );
 }

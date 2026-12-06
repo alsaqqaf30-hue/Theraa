@@ -20,6 +20,7 @@ import {
   smallint,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -290,6 +291,9 @@ export const commitments = pgTable(
     startDate: date("start_date").notNull(),
     endDate: date("end_date"),
     monthEndRule: monthEndRule("month_end_rule").notNull().default("last_day"),
+    /** M14-F05: free-trial end and the last day to cancel before renewal (optional). */
+    trialEndsOn: date("trial_ends_on"),
+    cancelBy: date("cancel_by"),
     status: commitmentStatus("status").notNull().default("active"),
     createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     version: integer("version").notNull().default(1),
@@ -304,6 +308,27 @@ export const commitments = pgTable(
     check("commitments_end_after_start", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
     foreignKey({ name: "commitments_category_fk", columns: [t.categoryId, t.tenantId], foreignColumns: [categories.id, categories.tenantId] }),
     foreignKey({ name: "commitments_account_fk", columns: [t.financialAccountId, t.tenantId], foreignColumns: [financialAccounts.id, financialAccounts.tenantId] }),
+  ],
+);
+
+/**
+ * M14-F07: one occurrence moved to another date. Keyed by the ORIGINAL due date,
+ * so every later date of the schedule stays unchanged and all actions keep
+ * using the original key.
+ */
+export const commitmentReschedules = pgTable(
+  "commitment_reschedules",
+  {
+    tenantId: uuid("tenant_id").notNull(),
+    commitmentId: uuid("commitment_id").notNull(),
+    originalDate: date("original_date").notNull(),
+    newDate: date("new_date").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.commitmentId, t.originalDate] }),
+    foreignKey({ name: "commitment_reschedules_commitment_fk", columns: [t.commitmentId, t.tenantId], foreignColumns: [commitments.id, commitments.tenantId] }).onDelete("cascade"),
+    check("commitment_reschedules_changed", sql`${t.newDate} <> ${t.originalDate}`),
   ],
 );
 

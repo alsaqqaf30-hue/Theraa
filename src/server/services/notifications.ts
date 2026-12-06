@@ -7,7 +7,7 @@ import { getDb } from "../db/client";
 import { notificationLog, notificationPrefs, whatsappIdentities } from "../db/schema";
 import { notFound, validationFailed } from "../errors";
 import { listBudgets } from "./budgets";
-import { upcomingOccurrences } from "./commitments";
+import { deadlinesBetween, upcomingOccurrences } from "./commitments";
 import { periodSummary, workspaceMoneySettings } from "./ledger";
 import { sendPush } from "./push";
 import { sendWhatsApp } from "./whatsapp";
@@ -154,13 +154,26 @@ export async function runNotifications(now: Date = new Date()) {
       const { items } = await upcomingOccurrences(ctx, Math.max(1, p.billDaysBefore));
       const horizon = addDays(today, p.billDaysBefore);
       for (const o of items) {
-        if (o.kind !== "expense" || o.state !== "planned" || o.dueDate < today || o.dueDate > horizon) continue;
-        const when = o.dueDate === today ? "اليوم" : o.dueDate === addDays(today, 1) ? "غدًا" : o.dueDate;
-        const r = await deliver(p.userId, channel, "bill_reminder", `bill:${p.userId}:${o.commitmentId}:${o.dueDate}`, {
+        const due = o.movedTo ?? o.dueDate; // a moved occurrence is reminded on its new date (M14-F07)
+        if (o.kind !== "expense" || o.state !== "planned" || due < today || due > horizon) continue;
+        const when = due === today ? "اليوم" : due === addDays(today, 1) ? "غدًا" : due;
+        const r = await deliver(p.userId, channel, "bill_reminder", `bill:${p.userId}:${o.commitmentId}:${due}`, {
           title: "تذكير دفعة",
           pushBody: `${o.name} مستحق ${when}.`,
           waText: `تذكير ثراء: ${o.name} مستحق ${when}. التفاصيل في التطبيق.`,
           waFiguresText: `تذكير ثراء: ${o.name} مستحق ${when} بمبلغ ${o.amount} ${o.currency}.`,
+          url: `/app/w/${ctx.tenantId}/commitments`,
+        });
+        if (r) out.push(r);
+      }
+      // M14-F05: trial end and cancel-by deadlines, at least one day ahead so there is time to act.
+      for (const d of await deadlinesBetween(ctx, today, addDays(today, Math.max(1, p.billDaysBefore)))) {
+        const when = d.date === today ? "اليوم" : d.date === addDays(today, 1) ? "غدًا" : d.date;
+        const text = d.type === "trial" ? `تنتهي الفترة التجريبية لـ${d.name} ${when}. ألغِ قبلها إذا ما تبغى تجدد.` : `آخر موعد لإلغاء ${d.name} ${when}.`;
+        const r = await deliver(p.userId, channel, "trial_reminder", `deadline:${p.userId}:${d.commitmentId}:${d.type}:${d.date}`, {
+          title: d.type === "trial" ? "نهاية فترة تجريبية" : "موعد إلغاء",
+          pushBody: text,
+          waText: `تذكير ثراء: ${text}`,
           url: `/app/w/${ctx.tenantId}/commitments`,
         });
         if (r) out.push(r);

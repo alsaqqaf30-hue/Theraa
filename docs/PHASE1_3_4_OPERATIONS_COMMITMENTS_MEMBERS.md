@@ -27,9 +27,10 @@ skipped, one per commitment per date). Actual reports read the ledger only, so a
 | ID | Status | Notes |
 |---|---|---|
 | M14-F01/F02 recurring expense/income | BUILT + TESTED | once / weekly / monthly / yearly with interval 1–24, start/end. **No daily or custom pattern.** |
-| M14-F03 subscription inventory | PARTIAL | List with amount, interval, account, next due, status; no trial/renewal fields |
+| M14-F03 subscription inventory | BUILT + TESTED (2026-12-06) | List with amount, interval, account, next due, status, annualised cost, trial end and cancel-by date |
+| M14-F05 trial / renewal alerts | BUILT + TESTED (2026-12-06) | Optional «نهاية الفترة التجريبية» and «آخر موعد للإلغاء» per expense commitment (set at creation or later). With «تذكير قبل موعد الالتزامات» on, one reminder per date at least one day ahead (push or WhatsApp); cancelled subscriptions are silent. Chips on the commitments list. `commitments-m14.test.ts` |
 | M14-F06 pause / cancel | BUILT + TESTED | Cancelled produces no planned payment; history kept; cancelled cannot be resumed |
-| M14-F07 exceptions | PARTIAL | Skip one occurrence; **moving one occurrence to another date is not built** |
+| M14-F07 exceptions | BUILT + TESTED (2026-12-06) | Skip one occurrence, or «تغيير الموعد» to move ONE occurrence (within a year); later dates are unchanged, all actions keep the original key, moving back removes the exception, paid/skipped cannot be moved. Bill reminders follow the new date. Table `commitment_reschedules` (migration 0012). "Edit all future occurrences" = cancel and create a new commitment (no in-place edit yet). |
 | M14-F08 month-end rule | BUILT + TESTED | Day 31 → last day of February, or skip (unit tests) |
 | M14-F09 matching and posting | BUILT + TESTED | "Prepare payment" makes a normal draft (still needs explicit posting); posting marks the occurrence paid. "Match" links an existing posted transaction; one transaction can match only once. **Auto-post not built (deliberately).** |
 | M14-F10 analytics | PARTIAL | Annualised cost per currency (50 monthly + 120 yearly = 720 tested); no upcoming increases or recurring share |
