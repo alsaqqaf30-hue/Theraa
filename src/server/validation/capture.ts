@@ -229,3 +229,38 @@ export const goalStatusSchema = z.object({ action: z.enum(["archive", "unarchive
 export const goalScenarioSchema = z.object({ amount: decimal.nullish(), dueDate: date.nullish(), monthly: decimal.nullish() }).strict();
 export const goalFundingSchema = z.object({ amount: decimal, currency: z.string().length(3) }).strict();
 export const goalFundingApplySchema = z.object({ date, plan: z.array(z.object({ goalId: uuid, amount: decimal })).min(1).max(20) }).strict();
+
+// ------------------------------------------------ M15 loans
+
+export const loanSchema = z
+  .object({
+    direction: z.enum(["borrowed", "lent"]),
+    counterparty: z.string().trim().min(1).max(120),
+    amount: decimal,
+    currency: z.string().length(3),
+    annualRate: z.string().trim().max(8).nullish(),
+    termMonths: z.number().int().min(1).max(600),
+    startDate: date,
+    firstDueDate: date.nullish(),
+    cashAccountId: uuid.nullish(),
+    reminders: z.boolean().optional(),
+    notes: z.string().max(500).nullish(),
+  })
+  .strict();
+export const loanActionSchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("pay"),
+      date,
+      installmentNo: z.number().int().min(1).max(601).nullish(),
+      amount: decimal.nullish(),
+      principal: decimal.nullish(),
+      interest: decimal.nullish(),
+      cashAccountId: uuid.nullish(),
+      note: z.string().max(200).nullish(),
+    })
+    .strict(),
+  z.object({ action: z.literal("writeoff"), date, amount: decimal.nullish(), reason: z.string().trim().min(3).max(300) }).strict(),
+  z.object({ action: z.literal("reminders"), enabled: z.boolean() }).strict(),
+]);
+export const payoffSchema = z.object({ monthlyBudget: decimal }).strict();

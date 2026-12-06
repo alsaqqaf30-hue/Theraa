@@ -139,6 +139,28 @@ test("goals: create, add money, progress shows; nothing counts as spending", asy
   await page.screenshot({ path: `${SHOTS}/m18-01-goals-ar.png`, fullPage: true });
 });
 
+test("loans: borrow 1200 over 12 months, pay the first installment, compare payoff", async () => {
+  await page.goto(`/app/w/${ws}/loans`);
+  await expect(page.getByTestId("loans-empty")).toBeVisible();
+  await expect(page.getByTestId("metric-pti")).toContainText("غير متاح");
+  await page.getByTestId("loan-counterparty").fill("أخي سالم");
+  await page.getByTestId("loan-amount").fill("1200");
+  await page.getByTestId("loan-term").fill("12");
+  await page.getByTestId("loan-submit").click();
+  const card = page.getByTestId("loan-card").first();
+  await expect(card.getByTestId("loan-outstanding")).toHaveText("1200.00");
+  await expect(card.getByTestId("loan-next")).toContainText("100.00");
+  await card.getByTestId("loan-pay-next").click();
+  await expect(card.getByTestId("loan-outstanding")).toHaveText("1100.00");
+  await card.locator("summary").first().click();
+  await expect(card.getByTestId("loan-schedule").locator('tr[data-state="paid"]')).toHaveCount(1);
+  await page.getByTestId("payoff-budget").fill("300");
+  await page.getByTestId("payoff-submit").click();
+  await expect(page.getByTestId("payoff-snowball")).toBeVisible();
+  await expect(page.getByTestId("payoff-avalanche")).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/m15-01-loans-ar.png`, fullPage: true });
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

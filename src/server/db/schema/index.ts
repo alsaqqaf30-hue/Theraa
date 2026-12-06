@@ -8,3 +8,4 @@ export * from "./capture";
 export * from "./agent";
 export * from "./review";
 export * from "./goals";
+export * from "./loans";

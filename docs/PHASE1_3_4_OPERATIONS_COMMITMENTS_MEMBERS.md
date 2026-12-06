@@ -78,6 +78,32 @@ savings account (kind `transfer`, excluded from spending). Tables `goals`, `goal
 
 Tests: `tests/integration/goals.test.ts` (10), E2E goals in `e2e/agent.spec.ts`.
 
+## 2d. Debts and loans (M15, added 2026-12-06)
+
+Page «القروض» (`/app/w/<id>/loans`; API under `/api/v1/workspaces/<id>/loans`, `.../loans/<loanId>` POST
+`{action: pay|writeoff|reminders}`, `.../loans/payoff`, `.../loans/metrics`). Each loan gets its **own ledger
+account** (liability under 2200 for money borrowed, receivable asset 17xx for money lent), so the outstanding
+principal is the ledger balance. Tables `loans`, `loan_payments` (migration 0015). Viewing needs `reports:read`;
+creating needs `accounts:write` + `transactions:post`; payments need `transactions:post`.
+
+| ID | Status | Notes |
+|---|---|---|
+| M15-F01 borrowed register | BUILT + TESTED | Borrowing 5000: cash +5000, liability +5000, income unchanged (`loan_disbursement`). "Existing loan" posts against opening balance equity, no cash |
+| M15-F02 lent register | BUILT + TESTED | Lending 500: receivable +500, cash −500, expense unchanged |
+| M15-F03 schedule | BUILT + TESTED | From terms (equal monthly payments; interest-free splits evenly): 1200/12 at 0% = 12 × 100. Manual custom schedules NOT built |
+| M15-F04 principal / interest | BUILT + TESTED | 110 = 100 principal + 10 interest: liability −100, expense +10 under «فوائد القروض» (lent: interest is income) |
+| M15-F05 partial / early | BUILT + TESTED | Extra 200 lowers principal by 200; unpaid installments re-forecast, posted payments unchanged |
+| M15-F06 payoff strategies | BUILT + TESTED | Snowball vs highest-rate-first from the same starting balances, with dates, projected interest and stated assumptions; budget below the minimums is refused |
+| M15-F07 reminders | BUILT + TESTED | Uses «تذكير الدفعات» preference (days before); unpaid installments only, once each; a paid installment is never reminded |
+| M15-F08 status / aging | BUILT + TESTED | Active / settled / written off; past-due unpaid = overdue; flags >30 and >90 days, labelled informational, not legal |
+| M15-F09 history | BUILT + TESTED | Start, installments, extra payments, write-offs with running balance; the last balance equals the ledger outstanding. Voiding a payment (normal void) puts it back |
+| M15-F10 documents | NOT BUILT | Needs file storage (open decision D09) |
+| M15-F11 debt burden | BUILT + TESTED | Payments-to-income and debt-to-annual-income with formulas and scope (this workspace, posted income, last 3 full months); zero income = N/A |
+| M15-F12 write-off / forgiveness | BUILT + TESTED | Lent: loss «ديون معدومة», receivable down, no cash; borrowed: forgiveness is income «ديون مُعفاة». Reason required, audited. Other corrections = void the payment and re-enter |
+
+Limits: loans are in the workspace base currency only; changing a loan's terms after creation is not built.
+Tests: `tests/integration/loans.test.ts` (11), E2E loans in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m15-01-loans-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

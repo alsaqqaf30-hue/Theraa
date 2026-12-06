@@ -106,7 +106,7 @@ export interface LineInput {
 }
 
 export interface PostInput {
-  kind: "expense" | "income" | "opening_balance" | "transfer" | "refund";
+  kind: "expense" | "income" | "opening_balance" | "transfer" | "refund" | "loan_disbursement" | "loan_repayment" | "adjustment";
   occurredOn: string;
   description: string | null;
   amountMinor: bigint;
@@ -273,7 +273,7 @@ export async function listAccounts(ctx: WorkspaceContext, db: DbExecutor = getDb
   });
 }
 
-async function nextCode(tx: DbExecutor, tenantId: string, prefix: string) {
+export async function nextCode(tx: DbExecutor, tenantId: string, prefix: string) {
   const rows = await tx
     .select({ code: ledgerAccounts.code })
     .from(ledgerAccounts)

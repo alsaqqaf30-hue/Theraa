@@ -8,6 +8,7 @@ import { notificationLog, notificationPrefs, whatsappIdentities } from "../db/sc
 import { notFound, validationFailed } from "../errors";
 import { listBudgets } from "./budgets";
 import { deadlinesBetween, upcomingOccurrences } from "./commitments";
+import { dueInstallmentsBetween } from "./loans";
 import { periodSummary, workspaceMoneySettings } from "./ledger";
 import { sendPush } from "./push";
 import { sendWhatsApp } from "./whatsapp";
@@ -169,6 +170,19 @@ export async function runNotifications(now: Date = new Date()) {
           waText: `تذكير ثراء: ${o.name} مستحق ${when}. التفاصيل في التطبيق.`,
           waFiguresText: `تذكير ثراء: ${o.name} مستحق ${when} بمبلغ ${o.amount} ${o.currency}.`,
           url: `/app/w/${ctx.tenantId}/commitments`,
+        });
+        if (r) out.push(r);
+      }
+      // M15-F07: unpaid loan installments only; paying one removes it from the list, so it is never reminded.
+      for (const d of await dueInstallmentsBetween(ctx, today, addDays(today, p.billDaysBefore))) {
+        const when = d.dueDate === today ? "اليوم" : d.dueDate === addDays(today, 1) ? "غدًا" : d.dueDate;
+        const what = d.direction === "borrowed" ? `قسط ${d.no} لقرض ${d.counterparty}` : `تحصيل القسط ${d.no} من ${d.counterparty}`;
+        const r = await deliver(p.userId, channel, "loan_reminder", `loan:${p.userId}:${d.loanId}:${d.no}:${d.dueDate}`, {
+          title: "تذكير قسط",
+          pushBody: `${what} مستحق ${when}.`,
+          waText: `تذكير ثراء: ${what} مستحق ${when}. التفاصيل في التطبيق.`,
+          waFiguresText: `تذكير ثراء: ${what} مستحق ${when} بمبلغ ${d.payment} ${d.currency}.`,
+          url: `/app/w/${ctx.tenantId}/loans`,
         });
         if (r) out.push(r);
       }
