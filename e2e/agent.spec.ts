@@ -124,6 +124,21 @@ test("calendar: the day with the posted entry shows its total; opening it lists 
   await expect(page.getByTestId("cal-day")).toHaveCount(7);
 });
 
+test("goals: create, add money, progress shows; nothing counts as spending", async () => {
+  await page.goto(`/app/w/${ws}/goals`);
+  await expect(page.getByTestId("goals-empty")).toBeVisible();
+  await page.getByTestId("goal-name").fill("سفر الصيف");
+  await page.getByTestId("goal-amount").fill("1000");
+  await page.getByTestId("goal-create").click();
+  const card = page.getByTestId("goal-card").first();
+  await expect(card).toContainText("سفر الصيف");
+  await card.getByTestId("goal-contribute").click();
+  await card.getByTestId("goal-move-amount").fill("400");
+  await card.getByTestId("goal-move-save").click();
+  await expect(card.getByTestId("goal-progress")).toContainText("40");
+  await page.screenshot({ path: `${SHOTS}/m18-01-goals-ar.png`, fullPage: true });
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

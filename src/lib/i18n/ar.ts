@@ -81,6 +81,7 @@ export const ar = {
     assistant: "المساعد",
     commitments: "الالتزامات",
     calendar: "التقويم",
+    goals: "الأهداف",
     members: "الأعضاء",
     overview: "نظرة عامة",
     accounts: "الحسابات",

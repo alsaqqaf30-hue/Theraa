@@ -205,3 +205,27 @@ export const bulkUpdateSchema = z
     categoryId: uuid.optional(),
   })
   .strict();
+
+// ------------------------------------------------ M18 goals
+
+const decimal = z.string().trim().regex(/^\d{1,13}([.,]\d{1,3})?$/, "Enter an amount like 1500 or 1500.50");
+export const goalSchema = z
+  .object({
+    kind: z.enum(["target", "emergency"]),
+    name: z.string().trim().min(1).max(120),
+    currency: z.string().length(3),
+    amount: decimal.nullish(),
+    dueDate: date.nullish(),
+    priority: z.number().int().min(1).max(3).optional(),
+    emergencyMonths: z.number().int().min(1).max(24).nullish(),
+    essentialMonthly: decimal.nullish(),
+    linkedAccountId: uuid.nullish(),
+  })
+  .strict();
+export const goalMoveSchema = z
+  .object({ action: z.enum(["contribute", "withdraw"]), amount: decimal, date, note: z.string().max(200).nullish(), fromAccountId: uuid.nullish() })
+  .strict();
+export const goalStatusSchema = z.object({ action: z.enum(["archive", "unarchive"]) }).strict();
+export const goalScenarioSchema = z.object({ amount: decimal.nullish(), dueDate: date.nullish(), monthly: decimal.nullish() }).strict();
+export const goalFundingSchema = z.object({ amount: decimal, currency: z.string().length(3) }).strict();
+export const goalFundingApplySchema = z.object({ date, plan: z.array(z.object({ goalId: uuid, amount: decimal })).min(1).max(20) }).strict();

@@ -78,6 +78,12 @@ export async function saveNotificationPrefs(userId: string, input: NotificationP
 
 const fmt = (minor: bigint, currency: string) => (isCurrencyCode(currency) ? Money.ofMinor(minor, currency).format("ar") : `${minor} ${currency}`);
 
+/** One-off event notification (e.g. goal completed) on the user's chosen channel; idempotent per key. */
+export async function notifyOnce(userId: string, kind: string, dedupeKey: string, msg: { title: string; text: string; url: string }) {
+  const prefs = await getNotificationPrefs(userId);
+  return deliver(userId, prefs.channel, kind, dedupeKey, { title: msg.title, pushBody: msg.text, waText: `ثراء: ${msg.text}`, url: msg.url });
+}
+
 async function deliver(userId: string, channel: NotifyChannel, kind: string, dedupeKey: string, msg: { title: string; pushBody: string; waText: string; waFiguresText?: string; url: string }) {
   const db = getDb();
   const [claimed] = await db.insert(notificationLog).values({ userId, kind, dedupeKey, channel, status: "dispatching" }).onConflictDoNothing().returning({ id: notificationLog.id });

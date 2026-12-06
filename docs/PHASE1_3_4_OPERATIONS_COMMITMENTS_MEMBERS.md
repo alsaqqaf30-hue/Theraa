@@ -56,6 +56,28 @@ reconciles with its drill-down list and with Reports. Planned commitments and tr
 
 Tests: `tests/integration/calendar.test.ts` (6), E2E calendar in `e2e/agent.spec.ts`.
 
+## 2c. Savings and goals (M18, added 2026-12-06)
+
+Page «الأهداف» (`/app/w/<id>/goals`; API under `/api/v1/workspaces/<id>/goals`). A goal is an **earmark**: allocations
+never post to the ledger, so saving is never spending. "Real transfer from" posts a normal transfer to the linked
+savings account (kind `transfer`, excluded from spending). Tables `goals`, `goal_allocations` (migration 0014).
+
+| ID | Status | Notes |
+|---|---|---|
+| M18-F01 create goals | BUILT + TESTED | Target, due date, currency (workspace base in the UI), priority, optional linked savings account |
+| M18-F02 emergency fund | BUILT + TESTED | Months × essential monthly spending (3 × 5000 = 15000); «متوسط آخر ٣ أشهر» fills the average of the last 3 full months |
+| M18-F03 contributions | BUILT + TESTED | Set aside only, or with a real transfer; 500 to savings raises progress, spending unchanged |
+| M18-F04 withdrawals | BUILT + TESTED | 200 out of 500 leaves 300; cannot take out more than set aside |
+| M18-F05 progress | BUILT + TESTED | 4000 of 10000 = 40%, 6000 remaining; progress bar |
+| M18-F06 calculator | BUILT + TESTED | Monthly and weekly amount needed by the date, no assumed return (6000 over 6 months = 1000) |
+| M18-F07 multiple goals per account | BUILT + TESTED | Warning when goals linked to one account claim more than its balance (warn, not block) |
+| M18-F08 priority / auto-funding | BUILT + TESTED | «توزيع مبلغ على الأهداف»: suggestion by priority then nearest date; nothing saved until «اعتماد» |
+| M18-F09 milestones / completion | PARTIAL | Crossing 100% completes the goal and notifies **once** (also after dipping below and crossing again); archive. **Configurable milestones (e.g. 50%) not built.** |
+| M18-F10 scenario | BUILT + TESTED | «ماذا لو؟»: monthly amount → projected date; API also compares new amount/date; live goal unchanged |
+| M18-F11 جمعية, M18-F12 challenges | NOT BUILT | |
+
+Tests: `tests/integration/goals.test.ts` (10), E2E goals in `e2e/agent.spec.ts`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
