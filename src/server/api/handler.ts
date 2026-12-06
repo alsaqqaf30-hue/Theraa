@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import { authenticateRequest, type AuthSession } from "../auth/session";
 import { AppError, validationFailed } from "../errors";
-import { getEnv } from "../env";
+import { allowedOrigins } from "../env";
 import type { RequestMeta } from "../audit/audit";
 
 export const API_VERSION = "v1";
@@ -48,9 +48,8 @@ function errorResponse(err: AppError, requestId: string): Response {
  */
 function assertSameOrigin(request: Request) {
   if (!MUTATING.has(request.method)) return;
-  const expected = new URL(getEnv().BETTER_AUTH_URL).origin;
   const origin = request.headers.get("origin");
-  if (origin !== expected) throw new AppError("CSRF_REJECTED", 403, "Cross-origin request rejected");
+  if (!origin || !allowedOrigins().includes(origin)) throw new AppError("CSRF_REJECTED", 403, "Cross-origin request rejected");
 }
 
 export async function readJson<S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> {

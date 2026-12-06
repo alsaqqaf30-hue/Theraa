@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { BASE_PATH } from "./src/lib/base-path";
+
 const isProd = process.env.APP_ENV === "production";
 
 /**
@@ -36,6 +38,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Cache Components is intentionally OFF: every THARAA page renders private,
   // per-user financial data and must never be prerendered or shared-cached.
+  // Optional sub-path deployment (test site under another domain). Empty locally.
+  ...(BASE_PATH ? { basePath: BASE_PATH } : {}),
   cacheComponents: false,
   poweredByHeader: false,
   reactStrictMode: true,

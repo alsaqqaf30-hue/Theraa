@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { Dictionary } from "@/lib/i18n";
 import { authClient } from "@/lib/auth-client";
+import { withBasePath } from "@/lib/base-path";
 
 type AuthT = Dictionary["auth"];
 
@@ -54,7 +55,7 @@ export function LoginForm({ t }: { t: AuthT }) {
     const { error } = await authClient.signIn.email({
       email: String(form.get("email")),
       password: String(form.get("password")),
-      callbackURL: next,
+      callbackURL: withBasePath(next),
     });
     setPending(false);
     if (error) {
@@ -106,7 +107,7 @@ export function RegisterForm({ t }: { t: AuthT }) {
       name: String(form.get("name")).trim(),
       email,
       password,
-      callbackURL: "/app",
+      callbackURL: withBasePath("/app"),
     });
     setPending(false);
     if (error) {
@@ -152,7 +153,7 @@ export function ForgotPasswordForm({ t }: { t: AuthT }) {
     setPending(true);
     setError(null);
     const form = new FormData(e.currentTarget);
-    const { error } = await authClient.requestPasswordReset({ email: String(form.get("email")), redirectTo: "/reset-password" });
+    const { error } = await authClient.requestPasswordReset({ email: String(form.get("email")), redirectTo: withBasePath("/reset-password") });
     setPending(false);
     if (error && error.status === 429) setError(t.errors.TOO_MANY_REQUESTS);
     else setDone(true); // Same message whether or not the account exists.

@@ -34,7 +34,7 @@ async function ensureUser(email: string, name: string, password: string) {
 
 async function main() {
   const env = getEnv();
-  if (env.APP_ENV === "production") throw new Error("Refusing to seed demo data when APP_ENV=production");
+  if (env.APP_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "true") throw new Error("Refusing to seed demo data when APP_ENV=production (set ALLOW_DEMO_SEED=true only on a demo-only test deployment)");
   const password = process.env.SEED_DEMO_PASSWORD;
   if (!password || password.length < 10) throw new Error("Set SEED_DEMO_PASSWORD (10+ characters) to seed demo users");
 
@@ -64,4 +64,8 @@ main()
     console.error("Seed failed:", err instanceof Error ? err.message : err);
     process.exitCode = 1;
   })
-  .finally(closeDb);
+  .finally(async () => {
+    await closeDb();
+    // Exit explicitly: background timers (auth/rate-limit) would otherwise keep a CI build step hanging.
+    process.exit(process.exitCode ?? 0);
+  });

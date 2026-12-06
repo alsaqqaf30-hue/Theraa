@@ -15,6 +15,11 @@ const schema = z
     DATABASE_URL: z.string().url(),
     BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
     BETTER_AUTH_URL: z.string().url(),
+    /** Extra exact origins allowed for auth and API writes (comma-separated), e.g. the apex and www host of a test domain. */
+    EXTRA_TRUSTED_ORIGINS: z
+      .string()
+      .default("")
+      .transform((v) => v.split(",").map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin)),
     MAIL_TRANSPORT: z.enum(["dev-outbox", "disabled"]).default("disabled"),
     DEV_OUTBOX_DIR: z.string().default(".dev-outbox"),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
@@ -54,6 +59,11 @@ const schema = z
   });
 
 export type ServerEnv = z.infer<typeof schema>;
+
+/** Origins allowed to make cookie-authenticated state changes. */
+export function allowedOrigins(env: ServerEnv = getEnv()): string[] {
+  return [new URL(env.BETTER_AUTH_URL).origin, ...env.EXTRA_TRUSTED_ORIGINS];
+}
 
 let cached: ServerEnv | undefined;
 
