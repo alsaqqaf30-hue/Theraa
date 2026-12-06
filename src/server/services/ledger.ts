@@ -25,7 +25,7 @@ import { conflict, notFound, validationFailed } from "../errors";
  */
 
 export const MAX_AMOUNT_MINOR = 10n ** 13n;
-export const ACCOUNT_KINDS = ["bank_current", "bank_savings", "cash_wallet", "digital_wallet", "credit_card"] as const;
+export const ACCOUNT_KINDS = ["bank_current", "bank_savings", "cash_wallet", "digital_wallet", "credit_card", "investment"] as const;
 export type CreatableAccountKind = (typeof ACCOUNT_KINDS)[number];
 const LIABILITY_KINDS = new Set<string>(["credit_card"]);
 

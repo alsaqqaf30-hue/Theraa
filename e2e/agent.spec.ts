@@ -227,6 +227,33 @@ test("goals extras: milestones and a challenge on a goal; a jamiya contribution 
   await page.screenshot({ path: `${SHOTS}/m18-02-goals-extras-ar.png`, fullPage: true });
 });
 
+test("assets: gold valued from grams and purity; a stock bought at 10 and valued at 12 shows 2 unrealized", async () => {
+  await page.goto(`/app/w/${ws}/assets`);
+  await expect(page.getByTestId("assets-empty")).toBeVisible();
+  await page.getByTestId("asset-kind").selectOption("gold");
+  await page.getByTestId("asset-name").fill("ذهب العائلة");
+  await page.getByTestId("asset-grams").fill("10");
+  await page.getByTestId("asset-purity").fill("0.916");
+  await page.getByTestId("asset-value").fill("300");
+  await page.getByTestId("asset-save").click();
+  const gold = page.locator('[data-testid="asset-card"][data-kind="gold"]');
+  await expect(gold.getByTestId("asset-value-now")).toHaveText("2748.00");
+  await page.getByTestId("asset-kind").selectOption("stock");
+  await page.getByTestId("asset-name").fill("سهم تجريبي");
+  await page.getByTestId("asset-save").click();
+  const stock = page.locator('[data-testid="asset-card"][data-kind="stock"]');
+  await stock.locator("summary").first().click();
+  await stock.getByTestId("asset-trade-units").fill("1");
+  await stock.getByTestId("asset-trade-price").fill("10");
+  await stock.getByTestId("asset-trade-save").click();
+  await expect(stock.getByTestId("asset-units")).toHaveText("1");
+  await stock.getByTestId("asset-val-value").fill("12");
+  await stock.getByTestId("asset-val-save").click();
+  await expect(stock.getByTestId("asset-unrealized")).toHaveText("2.00");
+  await expect(page.getByTestId("nw-investments")).toHaveText("12.00");
+  await page.screenshot({ path: `${SHOTS}/m19-01-assets-ar.png`, fullPage: true });
+});
+
 test("business: a 1000 invoice is issued, 400 received leaves 600; the print view shows the total", async () => {
   const biz = await createBusiness(page, "شركة تجريبية ذ.م.م");
   await page.goto(`/app/w/${biz}/accounts`);

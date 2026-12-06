@@ -191,6 +191,32 @@ Documents are in the workspace base currency. **Nothing is ever sent to a client
 Tests: `tests/integration/business.test.ts` (15), E2E in `e2e/agent.spec.ts`; screenshots `docs/screenshots/m20-01-business-ar.png`,
 `m20-02-invoice-print-ar.png`.
 
+## 2h. Investments and assets (M19, added 2026-12-06)
+
+Page «الأصول والاستثمارات» (`/app/w/<id>/assets`; API `/api/v1/workspaces/<id>/assets` GET ?asOf / POST,
+`.../assets/<assetId>` GET ?asOf / POST `{action: trade|valuation}`, `.../assets/net-worth` GET ?asOf). Tables `assets`,
+`asset_trades`, `asset_valuations` (migration 0020). Each asset has its own ledger account (14xx) holding its **cost basis**;
+valuations are dated, kept, and never post (not income, not cash). Realized results use **average cost**. Base currency only.
+A new account kind «استثمار» (investment / broker account) was added to the account form.
+
+| ID | Status | Notes |
+|---|---|---|
+| M19-F01 investment accounts | BUILT + TESTED | Account kind «استثمار»; its cash and the holdings are shown apart from available cash in net worth |
+| M19-F02 holdings | BUILT + TESTED | 10 units at 50 → cost 500; a separate fee of 2 is an expense «رسوم استثمار», not cost |
+| M19-F03 property | BUILT + TESTED | Linked borrowed loan shows net equity (1,000,000 − 600,000 = 400,000); the loan is counted once, under liabilities |
+| M19-F04 vehicles / other | BUILT + TESTED | New valuation changes the value only: no income, no cash |
+| M19-F05 gold | BUILT + TESTED | grams × purity (22k or 0.916) × price per gram of pure gold; quote date shown. 10 g × 0.916 × 300 = 2748 |
+| M19-F06 business stakes | BUILT + TESTED | 30% of a 1,000,000 company = 300,000, labelled «تقييم وتعرّض، وليس نقدًا متاحًا» |
+| M19-F07 buys / sells | BUILT + TESTED | Sell 4 of 10 (cost 50) at 70: units 6, cost 300, realized 80, cash +280; overselling refused; selling a non-unit asset disposes of it |
+| M19-F08 dividends | BUILT + TESTED | 100 dividend is income «توزيعات ودخل استثمار», never disposal proceeds |
+| M19-F09 valuation history | BUILT + TESTED | One per day (same day replaces); as-of uses the latest valuation on or before the date; earlier values kept |
+| M19-F10 market price feed | NOT BUILT | Needs a licensed quote provider (paid, founder decision). Manual prices only; a valuation older than 30 days is flagged «تقييم قديم»; no price is ever invented |
+| M19-F11 returns | BUILT + TESTED | Bought at 100, valued 120 → 20 unrealized before fees; total return = unrealized + realized + dividends − buy fees |
+| M19-F12 net worth | BUILT + TESTED | Cash, investment-account cash, investments, other assets, receivables, liabilities; reconciles to book net assets + revaluation |
+
+Note: an asset entered as already owned with no cost shows its whole value as unrealized gain (cost 0). Tests:
+`tests/integration/assets.test.ts` (11), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m19-01-assets-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

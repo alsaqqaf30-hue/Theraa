@@ -141,6 +141,13 @@
       "when": 1796500016000,
       "tag": "0019_business_receivables_payables",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796500017000,
+      "tag": "0020_investments_assets",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@ import { api } from "@/lib/api-client";
 import { fmt } from "@/lib/i18n";
 import type { P5 } from "./CaptureUI";
 
-const KINDS = ["cash_wallet", "bank_current", "bank_savings", "digital_wallet", "credit_card"] as const;
+const KINDS = ["cash_wallet", "bank_current", "bank_savings", "digital_wallet", "credit_card", "investment"] as const;
 
 export function AccountForm({ t, workspaceId, currencies, baseCurrency }: { t: P5; workspaceId: string; currencies: string[]; baseCurrency: string }) {
   const router = useRouter();

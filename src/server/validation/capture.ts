@@ -39,7 +39,7 @@ export const updateDraftSchema = draftItemSchema.extend({ version: z.number().in
 
 export const createAccountSchema = z
   .object({
-    kind: z.enum(["bank_current", "bank_savings", "cash_wallet", "digital_wallet", "credit_card"]),
+    kind: z.enum(["bank_current", "bank_savings", "cash_wallet", "digital_wallet", "credit_card", "investment"]),
     name: z.string().trim().min(1).max(120),
     currency: z.string().length(3),
     openingBalance: z.string().trim().max(32).nullish(),
@@ -398,3 +398,39 @@ export const bizPaymentSchema = z
 export const businessSettingsSchema = z.object({ billApprovalRequired: z.boolean() }).strict();
 export const bizKindQuerySchema = z.object({ kind: z.enum(["invoice", "bill", "client", "supplier"]) });
 export const bizReportQuerySchema = z.object({ report: z.enum(["aging_receivables", "aging_payables", "forecast", "profitability", "vendors"]), from: date.optional(), to: date.optional() });
+
+// ------------------------------------------------ M19 investments and assets
+
+export const assetSchema = z
+  .object({
+    kind: z.enum(["stock", "fund", "property", "vehicle", "gold", "business_equity", "other"]),
+    name: z.string().trim().min(1).max(120),
+    symbol: z.string().trim().max(20).nullish(),
+    investmentAccountId: uuid.nullish(),
+    linkedLoanId: uuid.nullish(),
+    weightGrams: z.string().trim().max(16).nullish(),
+    purity: z.string().trim().max(8).nullish(),
+    ownershipPercent: z.string().trim().max(8).nullish(),
+    notes: z.string().max(500).nullish(),
+    cost: decimal.nullish(),
+    acquiredOn: date.nullish(),
+    accountId: uuid.nullish(),
+    value: decimal.nullish(),
+  })
+  .strict();
+export const assetActionSchema = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("trade"),
+      kind: z.enum(["buy", "sell", "dividend"]),
+      date,
+      units: z.string().trim().max(24).nullish(),
+      price: decimal.nullish(),
+      amount: decimal.nullish(),
+      fees: decimal.nullish(),
+      accountId: uuid.nullish(),
+    })
+    .strict(),
+  z.object({ action: z.literal("valuation"), date, value: decimal, note: z.string().max(200).nullish() }).strict(),
+]);
+export const asOfQuerySchema = z.object({ asOf: date.optional() });
