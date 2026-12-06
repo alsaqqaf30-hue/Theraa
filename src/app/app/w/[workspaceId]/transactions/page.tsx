@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CaptureComposer, DraftCard, ReminderBanner, VoidButton } from "@/components/capture/CaptureUI";
-import { DuplicateReview, TxnTags } from "@/components/capture/TagsUI";
+import { BulkBar, DuplicateReview, TxnTags } from "@/components/capture/TagsUI";
 import { TransferForm, TxnActions } from "@/components/capture/TxnOps";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { todayIn } from "@/lib/capture/parse";
@@ -192,12 +192,17 @@ export default async function TransactionsPage({ params, searchParams }: { param
           {result.items.length === 0 ? (
             <p className="card p-4 text-sm text-muted" data-testid="txn-empty">{Object.keys(filters).length ? ops.search.noResults : p5.transactions.empty}</p>
           ) : (
+            <>
+            {canWrite && <BulkBar t={p5} workspaceId={ctx.tenantId} categories={options.categories.map((c) => ({ id: c.id, label: c.label }))} canRecategorize={canPost && can("transactions:void")} />}
             <ul className="card divide-y divide-border" data-testid="txn-list">
               {result.items.map((x) => {
                 const cats = locale === "ar" ? x.categoryNamesAr : x.categoryNamesEn;
                 const refundable = x.kind === "expense" && x.status === "posted" && x.amountMinor > x.refundedMinor ? money(x.amountMinor - x.refundedMinor, x.currency, locale) : null;
                 return (
                   <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4 text-sm" data-testid="txn-row" data-status={x.status} data-kind={x.kind}>
+                    {canWrite && x.status !== "void" && (
+                      <input type="checkbox" form="bulk-form" name="ids" value={x.id} aria-label={p5.bulk.select} className="size-4" data-testid="txn-select" />
+                    )}
                     <span className="tabular w-24 text-muted" dir="ltr">{x.date}</span>
                     <span className="min-w-0 flex-1">
                       <span className="font-medium">{x.kind === "transfer" ? ops.kinds.transfer : cats.length ? cats.join(" + ") : "—"}</span>
@@ -230,6 +235,7 @@ export default async function TransactionsPage({ params, searchParams }: { param
                 );
               })}
             </ul>
+            </>
           )}
           {result.pages > 1 && (
             <nav className="flex items-center justify-between gap-2" aria-label="pagination" data-testid="txn-pagination">

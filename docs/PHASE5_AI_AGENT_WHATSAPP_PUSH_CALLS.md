@@ -74,4 +74,9 @@ Safety switches: live sends and calls reach **only** `CHANNEL_TEST_ALLOWLIST` nu
 
 Registry items still open in these modules: M10-F06 user rules, M10-F12 cash-flow
 explanation, M10-F13 debt guidance, M10-F14 goal coaching (no goals/debts modules yet), M11-F09 transfer command by
-text (the agent can propose a transfer), M11-F10 receipt photos/OCR (Phase 2), retry with backoff for failed sends (M11-F19 partial).
+text (the agent can propose a transfer), M11-F10 receipt photos/OCR (Phase 2), provider cost controls and delivered/read dashboards (M11-F19 partial: retries done, see below).
+
+**M11-F19 send retries (2026-12-06):** a WhatsApp send that fails for a transient reason (network, HTTP 429, 5xx,
+Meta throttling codes) is retried up to 3 attempts with backoff (0.5 s, 2 s); a permanent failure (other 4xx: bad
+number, template, token) stops at once. The attempt count and error show in Settings → WhatsApp («الرسائل الصادرة»).
+Tested with a fake provider in `bulk-retry.test.ts` (4); **not verified against Meta** (no keys).

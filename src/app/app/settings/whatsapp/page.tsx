@@ -44,7 +44,7 @@ export default async function WhatsAppPage() {
           {log.outbound.length === 0 ? <p className="text-sm text-muted">{p5.whatsapp.none}</p> : (
             <ul className="space-y-1 text-xs" data-testid="wa-outbound">
               {log.outbound.map((e, i) => (
-                <li key={i} className="tabular flex justify-between gap-2" dir="ltr"><span>{time(e.at)}</span><span>{e.purpose}</span><span className="font-semibold">{e.status}</span><span>{e.error ?? ""}</span></li>
+                <li key={i} className="tabular flex justify-between gap-2" dir="ltr"><span>{time(e.at)}</span><span>{e.purpose}</span><span className="font-semibold">{e.status}</span><span className={e.status === "failed" ? "text-danger" : ""}>{e.error ?? ""}{e.attempts > 1 ? ` ×${e.attempts}` : ""}</span></li>
               ))}
             </ul>
           )}

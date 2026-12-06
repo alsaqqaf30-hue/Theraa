@@ -151,8 +151,14 @@ const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
  * the provider and NEVER stored; the log keeps purpose and status only. A
  * dedupe key makes a retried trigger a no-op.
  */
-export async function sendWhatsApp(identityId: string | null, phone: string, purpose: OutboundPurpose, text: string, dedupeKey: string | null, opts: { buttons?: WaButton[]; fetchImpl?: typeof fetch } = {}) {
+const SEND_ATTEMPTS = 3;
+const BACKOFF_MS = [500, 2000];
+/** Meta Cloud API throttling / temporary errors (rate limits, service unavailable). */
+const TRANSIENT_META_CODES = new Set([1, 2, 4, 80007, 130429, 131000, 131016, 131056]);
+
+export async function sendWhatsApp(identityId: string | null, phone: string, purpose: OutboundPurpose, text: string, dedupeKey: string | null, opts: { buttons?: WaButton[]; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {}) {
   const env = getEnv();
+  let attempts = 0;
   const db = getDb();
   const live = env.WHATSAPP_MODE === "live";
   let status: "simulated" | "sent" | "failed" | "blocked" = "simulated";
@@ -171,31 +177,44 @@ export async function sendWhatsApp(identityId: string | null, phone: string, pur
     else if (purpose === "reminder" && !env.WHATSAPP_REMINDER_TEMPLATE) [status, errorCode] = ["blocked", "template_missing"];
     else if (purpose !== "reminder" && !(await insideServiceWindow(identityId)) && !(purpose === "notice" && env.WHATSAPP_NOTICE_TEMPLATE)) [status, errorCode] = ["blocked", "outside_service_window"];
     else {
-      try {
-        const to = phone.slice(1);
-        // Outside the 24h window a proactive notice falls back to the approved neutral template.
-        const template = purpose === "reminder" ? env.WHATSAPP_REMINDER_TEMPLATE : purpose === "notice" && !(await insideServiceWindow(identityId)) ? env.WHATSAPP_NOTICE_TEMPLATE : undefined;
-        const body =
-          template
-            ? { messaging_product: "whatsapp", to, type: "template", template: { name: template, language: { code: env.WHATSAPP_TEMPLATE_LANG } } }
-            : opts.buttons?.length
-              ? { messaging_product: "whatsapp", recipient_type: "individual", to, type: "interactive", interactive: { type: "button", body: { text: text.slice(0, 1024) }, action: { buttons: opts.buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) } } }
-              : { messaging_product: "whatsapp", to, type: "text", text: { body: text.slice(0, 4096) } };
-        const res = await (opts.fetchImpl ?? fetch)(`https://graph.facebook.com/${env.WHATSAPP_GRAPH_VERSION}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`, "content-type": "application/json" },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(10_000),
-        });
-        const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { code?: number } };
-        if (res.ok && json.messages?.[0]?.id) [status, providerMessageId] = ["sent", json.messages[0].id];
-        else [status, errorCode] = ["failed", `http_${res.status}${json.error?.code ? `_${json.error.code}` : ""}`];
-      } catch {
-        [status, errorCode] = ["failed", "network"];
+      const to = phone.slice(1);
+      // Outside the 24h window a proactive notice falls back to the approved neutral template.
+      const template = purpose === "reminder" ? env.WHATSAPP_REMINDER_TEMPLATE : purpose === "notice" && !(await insideServiceWindow(identityId)) ? env.WHATSAPP_NOTICE_TEMPLATE : undefined;
+      const body =
+        template
+          ? { messaging_product: "whatsapp", to, type: "template", template: { name: template, language: { code: env.WHATSAPP_TEMPLATE_LANG } } }
+          : opts.buttons?.length
+            ? { messaging_product: "whatsapp", recipient_type: "individual", to, type: "interactive", interactive: { type: "button", body: { text: text.slice(0, 1024) }, action: { buttons: opts.buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) } } }
+            : { messaging_product: "whatsapp", to, type: "text", text: { body: text.slice(0, 4096) } };
+      // M11-F19: transient failures (network, 429, 5xx, Meta throttling) are retried with backoff;
+      // a permanent failure (other 4xx: bad number, template, token) stops at once and stays visible in the log.
+      const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+      for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
+        attempts = attempt;
+        let transient = false;
+        try {
+          const res = await (opts.fetchImpl ?? fetch)(`https://graph.facebook.com/${env.WHATSAPP_GRAPH_VERSION}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`, "content-type": "application/json" },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(10_000),
+          });
+          const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { code?: number } };
+          if (res.ok && json.messages?.[0]?.id) {
+            [status, providerMessageId, errorCode] = ["sent", json.messages[0].id, null];
+            break;
+          }
+          [status, errorCode] = ["failed", `http_${res.status}${json.error?.code ? `_${json.error.code}` : ""}`];
+          transient = res.status === 429 || res.status >= 500 || TRANSIENT_META_CODES.has(json.error?.code ?? 0);
+        } catch {
+          [status, errorCode, transient] = ["failed", "network", true];
+        }
+        if (!transient) break;
+        if (attempt < SEND_ATTEMPTS) await sleep(BACKOFF_MS[attempt - 1]);
       }
     }
   }
-  await db.update(whatsappOutboundMessages).set({ status, errorCode, providerMessageId, updatedAt: new Date() }).where(eq(whatsappOutboundMessages.id, inserted[0].id));
+  await db.update(whatsappOutboundMessages).set({ status, errorCode, providerMessageId, attempts, updatedAt: new Date() }).where(eq(whatsappOutboundMessages.id, inserted[0].id));
   return { status, errorCode };
 }
 
@@ -461,7 +480,7 @@ export async function recentChannelLog(identityId: string | null) {
     ? await db.select({ outcome: whatsappInboundEvents.outcome, type: whatsappInboundEvents.messageType, mode: whatsappInboundEvents.mode, at: whatsappInboundEvents.receivedAt, drafts: whatsappInboundEvents.draftCount }).from(whatsappInboundEvents).where(eq(whatsappInboundEvents.identityId, identityId)).orderBy(desc(whatsappInboundEvents.receivedAt)).limit(10)
     : [];
   const outbound = identityId
-    ? await db.select({ purpose: whatsappOutboundMessages.purpose, status: whatsappOutboundMessages.status, mode: whatsappOutboundMessages.mode, error: whatsappOutboundMessages.errorCode, at: whatsappOutboundMessages.createdAt }).from(whatsappOutboundMessages).where(eq(whatsappOutboundMessages.identityId, identityId)).orderBy(desc(whatsappOutboundMessages.createdAt)).limit(10)
+    ? await db.select({ purpose: whatsappOutboundMessages.purpose, status: whatsappOutboundMessages.status, mode: whatsappOutboundMessages.mode, error: whatsappOutboundMessages.errorCode, attempts: whatsappOutboundMessages.attempts, at: whatsappOutboundMessages.createdAt }).from(whatsappOutboundMessages).where(eq(whatsappOutboundMessages.identityId, identityId)).orderBy(desc(whatsappOutboundMessages.createdAt)).limit(10)
     : [];
   return { inbound, outbound };
 }

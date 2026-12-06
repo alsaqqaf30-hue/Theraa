@@ -197,6 +197,8 @@ export const whatsappOutboundMessages = pgTable(
     status: outboundStatus("status").notNull(),
     providerMessageId: text("provider_message_id"),
     errorCode: text("error_code"),
+    /** M11-F19: provider attempts made (transient failures are retried with backoff). */
+    attempts: integer("attempts").notNull().default(0),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },

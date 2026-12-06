@@ -196,3 +196,12 @@ export const transactionMetaSchema = z
   .refine((v) => v.notes !== undefined || v.tags !== undefined, { message: "Nothing to change" });
 
 export const keepDuplicatesSchema = z.object({ ids: z.array(uuid).min(2).max(10) }).strict();
+
+export const bulkUpdateSchema = z
+  .object({
+    ids: z.array(uuid).min(1).max(100),
+    addTags: z.array(z.string().max(40)).max(10).optional(),
+    removeTags: z.array(z.string().max(40)).max(10).optional(),
+    categoryId: uuid.optional(),
+  })
+  .strict();

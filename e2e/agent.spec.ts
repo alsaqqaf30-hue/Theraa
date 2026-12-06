@@ -103,6 +103,15 @@ test("tags and notes on a posted entry; the tag chip filters the list", async ()
   await expect(page.getByTestId("txn-row")).toHaveCount(1);
 });
 
+test("bulk: tick a row, add a tag to the selected rows only", async () => {
+  await page.goto(`/app/w/${ws}/transactions`);
+  await page.getByTestId("txn-select").first().check();
+  await page.getByTestId("bulk-add-tags").fill("مراجعة");
+  await page.getByTestId("bulk-apply").click();
+  await expect(page.getByTestId("bulk-msg")).toContainText("1");
+  await expect(page.getByTestId("txn-row").first().getByTestId("tag-chip").filter({ hasText: "مراجعة" })).toBeVisible();
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

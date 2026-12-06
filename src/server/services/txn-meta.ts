@@ -7,7 +7,7 @@ import { getDb, type DbExecutor } from "../db/client";
 import { duplicateExceptions, transactions, transactionTags } from "../db/schema";
 import { notFound, validationFailed } from "../errors";
 import { workspaceMoneySettings } from "./ledger";
-import { searchTransactions, type TxnListRow } from "./ledger-ops";
+import { editTransaction, getTransactionDetail, searchTransactions, type TxnListRow } from "./ledger-ops";
 
 /**
  * Tags and notes (M06-F14) and duplicate review (M06-F17). Neither touches the
@@ -121,4 +121,99 @@ export async function keepAsNotDuplicates(ctx: WorkspaceContext, ids: string[], 
     await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "transaction.duplicates_kept", entityType: "transaction", entityId: uniq[0], after: { ids: uniq }, request });
   });
   return { kept: uniq.length };
+}
+
+// ---------------------------------------------------------------- M06-F16 bulk
+
+export interface BulkInput {
+  ids: string[];
+  addTags?: string[];
+  removeTags?: string[];
+  /** Re-categorize posted single-category expense/income rows (reverse + re-post each, like a normal edit). */
+  categoryId?: string;
+}
+
+export type BulkOutcome = { id: string; result: "updated" | "skipped"; reason?: string };
+
+/**
+ * Applies tag and/or category changes to the SELECTED rows only, then records
+ * one batch audit event listing every row and its outcome. Category changes
+ * go through the normal edit (reversal + corrected entry, per-row audit), so
+ * totals move exactly as if each row were edited by hand. Rows that cannot
+ * take the change (transfers, refunds, splits, void, other kind) are skipped
+ * and reported, never forced.
+ */
+export async function bulkUpdate(ctx: WorkspaceContext, input: BulkInput, request?: RequestMeta) {
+  assertPermission(ctx, "transactions:write");
+  const ids = [...new Set(input.ids)];
+  const add = input.addTags ? normalizeTags(input.addTags) : [];
+  const remove = input.removeTags ? normalizeTags(input.removeTags) : [];
+  if (!add.length && !remove.length && !input.categoryId) throw validationFailed([{ path: [], message: "Nothing to change", code: "empty" }]);
+  if (input.categoryId) {
+    assertPermission(ctx, "transactions:post");
+    assertPermission(ctx, "transactions:void");
+  }
+  const db = getDb();
+  const found = await db.select({ id: transactions.id }).from(transactions).where(and(eq(transactions.tenantId, ctx.tenantId), inArray(transactions.id, ids)));
+  if (found.length !== ids.length) throw notFound("Transaction not found");
+
+  const outcomes = new Map<string, BulkOutcome>(ids.map((id) => [id, { id, result: "skipped" as const, reason: "no_change" }]));
+  if (add.length || remove.length) {
+    await db.transaction(async (tx) => {
+      const current = await tagsFor(ctx, ids, tx);
+      for (const id of ids) {
+        const have = current.get(id) ?? [];
+        const next = [...have.filter((t) => !remove.includes(t)), ...add.filter((t) => !have.includes(t))];
+        if (next.length > MAX_TAGS) {
+          outcomes.set(id, { id, result: "skipped", reason: "too_many_tags" });
+          continue;
+        }
+        if (remove.length) await tx.delete(transactionTags).where(and(eq(transactionTags.tenantId, ctx.tenantId), eq(transactionTags.transactionId, id), inArray(transactionTags.tag, remove)));
+        const toAdd = add.filter((t) => !have.includes(t));
+        if (toAdd.length) await tx.insert(transactionTags).values(toAdd.map((tag) => ({ tenantId: ctx.tenantId, transactionId: id, tag }))).onConflictDoNothing();
+        if (toAdd.length || have.some((t) => remove.includes(t))) outcomes.set(id, { id, result: "updated" });
+      }
+    });
+  }
+  if (input.categoryId) {
+    for (const id of ids) {
+      const d = await getTransactionDetail(ctx, id);
+      if (d.status !== "posted" || (d.kind !== "expense" && d.kind !== "income")) {
+        outcomes.set(id, { id, result: outcomes.get(id)!.result, reason: "not_editable" });
+        continue;
+      }
+      if (d.splits) {
+        outcomes.set(id, { id, result: outcomes.get(id)!.result, reason: "split" });
+        continue;
+      }
+      if (d.categoryId === input.categoryId) continue;
+      if (!d.financialAccountId) {
+        outcomes.set(id, { id, result: outcomes.get(id)!.result, reason: "no_account" });
+        continue;
+      }
+      try {
+        await editTransaction(
+          ctx,
+          id,
+          { version: d.version, amount: d.amount, date: d.date, categoryId: input.categoryId, financialAccountId: d.financialAccountId, description: d.description, fxRate: d.fxRate, reason: "bulk re-categorize" },
+          request,
+        );
+        outcomes.set(id, { id, result: "updated" });
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        outcomes.set(id, { id, result: outcomes.get(id)!.result, reason: code === "VALIDATION_FAILED" ? "category_kind" : "conflict" });
+      }
+    }
+  }
+  const list = [...outcomes.values()];
+  await recordAudit(db, {
+    tenantId: ctx.tenantId,
+    actorUserId: ctx.userId,
+    action: "transaction.bulk_updated",
+    entityType: "transaction_batch",
+    entityId: null,
+    after: { addTags: add, removeTags: remove, categoryId: input.categoryId ?? null, outcomes: list },
+    request,
+  });
+  return { updated: list.filter((o) => o.result === "updated").length, skipped: list.filter((o) => o.result === "skipped").length, outcomes: list };
 }

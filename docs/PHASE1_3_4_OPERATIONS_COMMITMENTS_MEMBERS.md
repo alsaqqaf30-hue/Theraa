@@ -16,6 +16,7 @@ Status words: **BUILT + TESTED** (automated test evidence named), **PARTIAL** (w
 | M06-F09 | Search | BUILT + TESTED | Description, notes, tags, category name, account name (case-insensitive). | unique-merchant test, tag/notes search test |
 | M06-F10 | Filters | BUILT + TESTED | Date, account, category (incl. subcategories), type, status, min/max amount, **tag** (added 2026-12-06). Amount compares in each transaction's own currency. Workspace = the open workspace. | intersection test, tag filter test, E2E chip → filter |
 | M06-F14 | Tags and notes | BUILT + TESTED (2026-12-06) | «وسوم وملاحظات» on each transaction: up to 10 tags (trimmed, `#` dropped, lower-cased, de-duplicated) + a note. Labels only: the journal and every total stay the same, a transaction tagged travel and client stays one transaction. Tag chips link to the tag filter. Needs `transactions:write`; audited (`transaction.meta_updated`). Table `transaction_tags` (migration 0011). | `tags-duplicates.test.ts` (4), E2E tags |
+| M06-F16 | Bulk classification | BUILT + TESTED (2026-12-06) | Tick rows → «تعديل جماعي»: add/remove tags and/or change category for the ticked rows only. Category change = the normal edit per row (reversal + corrected entry, needs post+void); transfers, refunds, splits and wrong-kind categories are skipped and reported, never forced. One batch audit event (`transaction.bulk_updated`) lists every row and outcome. No "project" dimension exists yet. | `bulk-retry.test.ts` (3), E2E bulk |
 | M06-F17 | Duplicate review | BUILT + TESTED (2026-12-06) | Transactions page shows «عمليات قد تكون مكررة» when 2+ posted expense/income entries in the last 90 days share kind, account, date, amount and currency. «كلها صحيحة، الإبقاء عليها» records the pairs in `duplicate_exceptions` (no ledger change, audited); a new equal entry reopens the group; a real duplicate is removed with the normal Void. No reference field exists yet, so reference is not part of the match. | `tags-duplicates.test.ts` (4) |
 | M06-F11 | Sort + paging | BUILT + TESTED | Date, amount, description (stand-in for merchant), always tie-broken by created_at + id. | no-skip/no-repeat paging test, E2E paging |
 
@@ -51,7 +52,7 @@ skipped, one per commitment per date). Actual reports read the ledger only, so a
 
 ## 4. Not done, by name
 
-- Phase 1: void **restore**; editing transfers/refunds (void and re-enter instead); refunds of income; transfer between two non-base currencies; merchant directory (M06-F13); attachments (M06-F15); bulk classification (M06-F16).
+- Phase 1: void **restore**; editing transfers/refunds (void and re-enter instead); refunds of income; transfer between two non-base currencies; merchant directory (M06-F13); attachments (M06-F15).
 - Phase 2: Excel import and statement OCR (unchanged: not built).
 - Phase 3: daily/custom recurrence; reschedule one occurrence; recurring detection; trial/renewal alerts; auto-post; recurring analytics beyond annualised cost; commitments are not shown inside the budget screen.
 - Phase 4: ownership transfer with re-authentication; family shared workspace; per-account/category permission scoping; approval thresholds; real invitation email (needs D09); after signing in, the invite link must be opened again (no automatic return).

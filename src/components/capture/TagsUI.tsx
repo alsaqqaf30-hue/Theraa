@@ -120,3 +120,63 @@ export function DuplicateReview({ t, workspaceId, groups, canWrite }: { t: P5; w
     </section>
   );
 }
+
+/** Bulk tag / re-categorize for the rows ticked in the list below (M06-F16). Checkboxes join this form via form="bulk-form". */
+export function BulkBar({ t, workspaceId, categories, canRecategorize }: { t: P5; workspaceId: string; categories: { id: string; label: string }[]; canRecategorize: boolean }) {
+  const router = useRouter();
+  const b = t.bulk;
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const split = (v: FormDataEntryValue | null) => String(v ?? "").split(/[,،]/).map((x) => x.trim()).filter(Boolean);
+  return (
+    <form
+      id="bulk-form"
+      className="card flex flex-wrap items-end gap-2 p-3 text-sm"
+      data-testid="bulk-bar"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        const ids = fd.getAll("ids").map(String);
+        if (ids.length === 0) return setMsg(b.noneSelected);
+        const body: Record<string, unknown> = { ids };
+        const add = split(fd.get("addTags"));
+        const remove = split(fd.get("removeTags"));
+        if (add.length) body.addTags = add;
+        if (remove.length) body.removeTags = remove;
+        if (fd.get("categoryId")) body.categoryId = String(fd.get("categoryId"));
+        setPending(true);
+        setMsg(null);
+        try {
+          const r = await api<{ updated: number; skipped: number }>(`/workspaces/${workspaceId}/transactions/bulk`, { method: "POST", body });
+          setMsg(b.done.replace("{updated}", String(r.updated)).replace("{skipped}", String(r.skipped)));
+          router.refresh();
+        } catch (err) {
+          setMsg(errText(t, err));
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      <span className="w-full font-semibold">{b.title}</span>
+      <label className="block">
+        <span className="field-label">{b.addTags}</span>
+        <input name="addTags" className="field-input min-h-9 py-1" data-testid="bulk-add-tags" />
+      </label>
+      <label className="block">
+        <span className="field-label">{b.removeTags}</span>
+        <input name="removeTags" className="field-input min-h-9 py-1" data-testid="bulk-remove-tags" />
+      </label>
+      {canRecategorize && (
+        <label className="block">
+          <span className="field-label">{b.category}</span>
+          <select name="categoryId" className="field-input min-h-9 appearance-auto py-1" defaultValue="" data-testid="bulk-category">
+            <option value="">{b.keepCategory}</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </label>
+      )}
+      <button type="submit" className="btn-primary min-h-9" disabled={pending} data-testid="bulk-apply">{b.apply}</button>
+      {msg && <span className="w-full text-xs text-muted" role="status" data-testid="bulk-msg">{msg}</span>}
+    </form>
+  );
+}
