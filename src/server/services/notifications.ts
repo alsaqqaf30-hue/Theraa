@@ -9,6 +9,7 @@ import { notFound, validationFailed } from "../errors";
 import { listBudgets } from "./budgets";
 import { deadlinesBetween, upcomingOccurrences } from "./commitments";
 import { bnplDueBetween } from "./bnpl";
+import { bizDueBetween } from "./business";
 import { cardStatementsDue } from "./cards";
 import { dueInstallmentsBetween } from "./loans";
 import { periodSummary, workspaceMoneySettings } from "./ledger";
@@ -237,6 +238,19 @@ export async function runNotifications(now: Date = new Date()) {
           waText: `تذكير ثراء: موعد سداد ${d.name} ${when}. التفاصيل في التطبيق.`,
           waFiguresText: `تذكير ثراء: موعد سداد ${d.name} ${when}. المتبقي للحد الأدنى ${d.minimumRemaining} وللكشف كاملًا ${d.fullRemaining} ${d.currency}.`,
           url: `/app/w/${ctx.tenantId}/cards`,
+        });
+        if (r) out.push(r);
+      }
+      // M20-F08 / M21-F10: internal reminders for open invoices (to collect) and bills (to pay). Nothing goes to the client or supplier.
+      for (const d of await bizDueBetween(ctx, today, addDays(today, p.billDaysBefore))) {
+        const when = d.dueDate === today ? "اليوم" : d.dueDate === addDays(today, 1) ? "غدًا" : d.dueDate;
+        const what = d.kind === "invoice" ? `تحصيل الفاتورة ${d.number} من ${d.partyName}` : `دفع فاتورة المورد ${d.partyName} (${d.number})`;
+        const r = await deliver(p.userId, channel, "biz_reminder", `biz:${p.userId}:${d.id}:${d.dueDate}`, {
+          title: d.kind === "invoice" ? "تحصيل مستحق" : "دفع مستحق",
+          pushBody: `${what} ${when}.`,
+          waText: `تذكير ثراء: ${what} ${when}. التفاصيل في التطبيق.`,
+          waFiguresText: `تذكير ثراء: ${what} ${when}، المتبقي ${d.outstanding} ${d.currency}.`,
+          url: `/app/w/${ctx.tenantId}/business`,
         });
         if (r) out.push(r);
       }

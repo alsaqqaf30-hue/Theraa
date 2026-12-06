@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { newEmail, registerVerifiedWithPersonal, SHOTS } from "./helpers";
+import { createBusiness, newEmail, registerVerifiedWithPersonal, SHOTS } from "./helpers";
 
 /**
  * AI agent UI against the production build. The model is a scripted stand-in
@@ -225,6 +225,37 @@ test("goals extras: milestones and a challenge on a goal; a jamiya contribution 
   await expect(j.getByTestId("jamiya-claim")).toHaveText("100.00");
   await expect(j.getByTestId("jamiya-remaining")).toHaveText("300.00");
   await page.screenshot({ path: `${SHOTS}/m18-02-goals-extras-ar.png`, fullPage: true });
+});
+
+test("business: a 1000 invoice is issued, 400 received leaves 600; the print view shows the total", async () => {
+  const biz = await createBusiness(page, "شركة تجريبية ذ.م.م");
+  await page.goto(`/app/w/${biz}/accounts`);
+  await page.getByTestId("account-add").click();
+  await page.getByTestId("account-name").fill("بنك الشركة");
+  await page.getByTestId("account-kind").selectOption("bank_current");
+  await page.getByTestId("account-opening").fill("5000");
+  await page.getByTestId("account-create").click();
+  await expect(page.getByTestId("account-card")).toHaveCount(1);
+  await page.goto(`/app/w/${biz}/business`);
+  await expect(page.getByTestId("biz-page")).toBeVisible();
+  await page.getByTestId("biz-party-name").fill("عميل تجريبي");
+  await page.getByTestId("biz-party-save").click();
+  await expect(page.getByTestId("biz-invoice-form")).toBeVisible();
+  await page.getByTestId("biz-invoice-desc").fill("استشارة");
+  await page.getByTestId("biz-invoice-price").fill("1000");
+  await page.getByTestId("biz-invoice-save").click();
+  const row = page.getByTestId("biz-doc").first();
+  await row.getByTestId("biz-issue").click();
+  await expect(row.getByTestId("biz-doc-outstanding")).toHaveText("1000.00");
+  await row.getByTestId("biz-amount").fill("400");
+  await row.getByTestId("biz-pay").click();
+  await expect(row.getByTestId("biz-doc-outstanding")).toHaveText("600.00");
+  await expect(page.getByTestId("biz-aging-ar-current")).toHaveText("600.00");
+  await page.screenshot({ path: `${SHOTS}/m20-01-business-ar.png`, fullPage: true });
+  const href = await row.getByTestId("biz-print").getAttribute("href");
+  await page.goto(new URL(href!, page.url()).toString());
+  await expect(page.getByTestId("biz-print-total")).toContainText("1000.00");
+  await page.screenshot({ path: `${SHOTS}/m20-02-invoice-print-ar.png`, fullPage: true });
 });
 
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {

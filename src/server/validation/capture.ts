@@ -341,3 +341,60 @@ export const savingsGroupActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("contribute"), round: z.number().int().min(1).max(60), date }).strict(),
   z.object({ action: z.literal("payout"), date }).strict(),
 ]);
+
+// ------------------------------------------------ M20/M21 business receivables & payables
+
+const docKind = z.enum(["invoice", "bill"]);
+const confidence = z.enum(["high", "medium", "low"]);
+export const partySchema = z
+  .object({
+    kind: z.enum(["client", "supplier"]),
+    name: z.string().trim().min(1).max(120),
+    email: z.string().trim().email().max(200).nullish().or(z.literal("")),
+    phone: z.string().trim().max(30).nullish(),
+    taxId: z.string().trim().max(40).nullish(),
+    paymentTermsDays: z.number().int().min(0).max(365).nullish(),
+    notes: z.string().max(500).nullish(),
+  })
+  .strict();
+export const bizDocSchema = z
+  .object({
+    kind: docKind,
+    partyId: uuid,
+    number: z.string().trim().min(1).max(40),
+    issueDate: date,
+    dueDate: date.nullish(),
+    currency: z.string().length(3),
+    lines: z
+      .array(z.object({ description: z.string().trim().min(1).max(200), quantity: z.string().trim().min(1).max(16), unitPrice: decimal, taxRate: z.string().trim().max(8).nullish(), categoryId: uuid }).strict())
+      .min(1)
+      .max(50),
+    expectedDate: date.nullish(),
+    confidence: confidence.nullish(),
+    clientId: uuid.nullish(),
+    notes: z.string().max(500).nullish(),
+    allowDuplicate: z.boolean().optional(),
+  })
+  .strict();
+export const bizDocActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("issue") }).strict(),
+  z.object({ action: z.literal("submit") }).strict(),
+  z.object({ action: z.literal("approve") }).strict(),
+  z.object({ action: z.literal("reject"), reason: z.string().trim().min(1).max(300) }).strict(),
+  z.object({ action: z.literal("void") }).strict(),
+  z.object({ action: z.literal("credit_note"), amount: decimal, date, note: z.string().max(300).nullish() }).strict(),
+  z.object({ action: z.literal("write_off"), amount: decimal.nullish(), date, reason: z.string().trim().min(3).max(300) }).strict(),
+  z.object({ action: z.literal("forecast"), expectedDate: date.nullable(), confidence }).strict(),
+]);
+export const bizPaymentSchema = z
+  .object({
+    kind: docKind,
+    accountId: uuid,
+    date,
+    allocations: z.array(z.object({ docId: uuid, amount: decimal }).strict()).min(1).max(50),
+    note: z.string().max(300).nullish(),
+  })
+  .strict();
+export const businessSettingsSchema = z.object({ billApprovalRequired: z.boolean() }).strict();
+export const bizKindQuerySchema = z.object({ kind: z.enum(["invoice", "bill", "client", "supplier"]) });
+export const bizReportQuerySchema = z.object({ report: z.enum(["aging_receivables", "aging_payables", "forecast", "profitability", "vendors"]), from: date.optional(), to: date.optional() });

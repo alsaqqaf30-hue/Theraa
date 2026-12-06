@@ -11,3 +11,4 @@ export * from "./goals";
 export * from "./loans";
 export * from "./bnpl";
 export * from "./cards";
+export * from "./business";

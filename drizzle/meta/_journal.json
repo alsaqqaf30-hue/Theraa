@@ -134,6 +134,13 @@
       "when": 1796500015000,
       "tag": "0018_quiet_milestones_jamiya_challenges",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796500016000,
+      "tag": "0019_business_receivables_payables",
+      "breakpoints": true
     }
   ]
 }

@@ -154,6 +154,43 @@ Only the last four digits are stored (longer input is cut to the last four).
 Limits: interest/fees/cashback on base-currency cards only. Tests: `tests/integration/cards.test.ts` (9), E2E in
 `e2e/agent.spec.ts`; screenshot `docs/screenshots/m17-01-cards-ar.png`.
 
+## 2g. Business receivables and payables (M20, M21, added 2026-12-06)
+
+Page «العملاء والموردون» (`/app/w/<id>/business`, business workspaces only; printable invoice at
+`.../business/print/<docId>`). API under `/api/v1/workspaces/<id>/business/`: `parties` (GET ?kind, POST),
+`docs` (GET ?kind=invoice|bill, POST), `docs/<docId>` (GET, POST `{action: issue|submit|approve|reject|void|credit_note|write_off|forecast}`),
+`payments` (POST, one movement allocated to several documents), `reports?report=aging_receivables|aging_payables|forecast|profitability|vendors`,
+`settings` (GET/PUT bill approval). Tables `parties`, `biz_docs`, `biz_doc_lines`, `biz_doc_events`, `business_settings` (migration 0019).
+Accrual basis only. Control accounts created on first use: 1200 receivables, 1300 VAT recoverable, 2500 payables, 2600 VAT payable.
+Every movement (issue, approval, receipt, payment, credit note, write-off) is its own posted entry, so the normal void reopens the balance.
+Documents are in the workspace base currency. **Nothing is ever sent to a client or supplier.**
+
+| ID | Status | Notes |
+|---|---|---|
+| M20-F01 client directory | BUILT + TESTED | Name, email, phone, tax ID, payment terms; another workspace cannot see or use them |
+| M20-F02 invoices | PARTIAL | Number, dates, currency, tax %, lines; duplicate number in the workspace → 409. **Import not built**; one line per invoice in the UI (API accepts up to 50) |
+| M20-F03 invoice PDF | PARTIAL | Printable HTML page (browser Print / Save as PDF) from stored totals. No server PDF, no branding settings, no sending |
+| M20-F04 receivable ledger | BUILT + TESTED | Issuing an unpaid 1000 invoice: receivables +1000, income +1000, cash unchanged |
+| M20-F05 partial receipts | BUILT + TESTED | 400 against 1000 leaves 600; one receipt can settle two invoices; over-receipt refused |
+| M20-F06 credit notes / write-off | BUILT + TESTED | 100 credit note reduces the open balance and the income by 100 (tax share pro rata); write-off needs a reason, posts bad debt, never cash |
+| M20-F07 aging | BUILT + TESTED | Current, 1-30, 31-60, 61-90, 90+; 45 days → 31-60, 65 days → 61-90 |
+| M20-F08 collection reminders | PARTIAL | Internal reminders only (same «تذكير الدفعات» preference, once per due date); a paid invoice is not reminded. Reminders to clients **not built** (needs consent design + WhatsApp/email sending) |
+| M20-F09 expected collection | BUILT + TESTED | Expected date + confidence per invoice; changing it moves the forecast month and posts nothing |
+| M20-F10 client profitability | PARTIAL | Accrued (net of tax and credits) and collected revenue minus supplier bills attributed to the client. Accrual only; no projects |
+| M21-F01 supplier directory | BUILT + TESTED | Workspace-scoped like clients |
+| M21-F02 bill capture | PARTIAL | Reference, dates, tax, lines; repeated reference from the same supplier → 409 unless «حفظ رغم التكرار» is ticked (audited). **Import/OCR not built** |
+| M21-F03 payable recognition | BUILT + TESTED | Approving a 1000 bill: payables +1000, expense +1000, cash unchanged |
+| M21-F04 bill payments | BUILT + TESTED | 300 against 1000 leaves 700 |
+| M21-F05 supplier credit | BUILT + TESTED | 100 credit reduces the payable and the expense by 100; cash unchanged |
+| M21-F06 payables aging | BUILT + TESTED | Same buckets as receivables |
+| M21-F07 approval | BUILT + TESTED | Optional setting; when on, a bill must be submitted and the creator/submitter cannot approve it (another member with post rights must) |
+| M21-F08 upcoming obligations | BUILT + TESTED | Unpaid bills by expected/due month in the cash forecast; a settled bill drops out |
+| M21-F09 vendor spend | PARTIAL | By supplier and category for a period, net of tax and credits. No projects |
+| M21-F10 evidence and reminders | PARTIAL | Internal due reminders; a paid bill is not reminded. **Attachments not built** (need storage, D09) |
+
+Tests: `tests/integration/business.test.ts` (15), E2E in `e2e/agent.spec.ts`; screenshots `docs/screenshots/m20-01-business-ar.png`,
+`m20-02-invoice-print-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
