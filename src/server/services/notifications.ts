@@ -8,6 +8,7 @@ import { notificationLog, notificationPrefs, whatsappIdentities } from "../db/sc
 import { notFound, validationFailed } from "../errors";
 import { listBudgets } from "./budgets";
 import { deadlinesBetween, upcomingOccurrences } from "./commitments";
+import { bnplDueBetween } from "./bnpl";
 import { dueInstallmentsBetween } from "./loans";
 import { periodSummary, workspaceMoneySettings } from "./ledger";
 import { sendPush } from "./push";
@@ -183,6 +184,19 @@ export async function runNotifications(now: Date = new Date()) {
           waText: `تذكير ثراء: ${what} مستحق ${when}. التفاصيل في التطبيق.`,
           waFiguresText: `تذكير ثراء: ${what} مستحق ${when} بمبلغ ${d.payment} ${d.currency}.`,
           url: `/app/w/${ctx.tenantId}/loans`,
+        });
+        if (r) out.push(r);
+      }
+      // M16: unpaid BNPL installments; a paid one is never reminded.
+      for (const d of await bnplDueBetween(ctx, today, addDays(today, p.billDaysBefore))) {
+        const when = d.dueDate === today ? "اليوم" : d.dueDate === addDays(today, 1) ? "غدًا" : d.dueDate;
+        const what = `القسط ${d.no} من ${d.provider} (${d.merchant})`;
+        const r = await deliver(p.userId, channel, "bnpl_reminder", `bnpl:${p.userId}:${d.planId}:${d.no}:${d.dueDate}`, {
+          title: "تذكير قسط",
+          pushBody: `${what} مستحق ${when}.`,
+          waText: `تذكير ثراء: ${what} مستحق ${when}. التفاصيل في التطبيق.`,
+          waFiguresText: `تذكير ثراء: ${what} مستحق ${when} بمبلغ ${d.total} ${d.currency}.`,
+          url: `/app/w/${ctx.tenantId}/installments`,
         });
         if (r) out.push(r);
       }

@@ -161,6 +161,23 @@ test("loans: borrow 1200 over 12 months, pay the first installment, compare payo
   await page.screenshot({ path: `${SHOTS}/m15-01-loans-ar.png`, fullPage: true });
 });
 
+test("installments: a 4 × 100 plan, pay the first; timeline covers the next 90 days", async () => {
+  await page.goto(`/app/w/${ws}/installments`);
+  await expect(page.getByTestId("bnpl-empty")).toBeVisible();
+  await page.getByTestId("bnpl-provider").fill("تابي");
+  await page.getByTestId("bnpl-merchant").fill("متجر تجريبي");
+  await page.getByTestId("bnpl-price").fill("400");
+  await page.getByTestId("bnpl-submit").click();
+  const card = page.getByTestId("bnpl-card").first();
+  await expect(card.getByTestId("bnpl-outstanding")).toHaveText("400.00");
+  await expect(page.getByTestId("bnpl-timeline-row")).toHaveCount(3); // the 4th is beyond 90 days
+  await card.getByTestId("bnpl-pay-next").click();
+  await expect(card.getByTestId("bnpl-outstanding")).toHaveText("300.00");
+  await expect(page.getByTestId("bnpl-timeline-row")).toHaveCount(2);
+  await expect(page.getByTestId("bnpl-total")).toHaveText("300.00");
+  await page.screenshot({ path: `${SHOTS}/m16-01-installments-ar.png`, fullPage: true });
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

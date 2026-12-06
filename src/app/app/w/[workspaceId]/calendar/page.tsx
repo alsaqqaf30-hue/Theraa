@@ -112,7 +112,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
         {Array.from({ length: lead }, (_, i) => <div key={`lead-${i}`} />)}
         {cal.days.map((d) => {
           const isToday = d.date === cal.today;
-          const has = d.count > 0 || d.events.length > 0 || d.deadlines.length > 0;
+          const has = d.count > 0 || d.events.length > 0 || d.deadlines.length > 0 || d.dues.length > 0;
           return (
             <Link
               key={d.date}
@@ -123,7 +123,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
             >
               <span className="flex items-baseline justify-between">
                 <span className="font-semibold tabular" dir="ltr">{view === "week" ? `${weekdays[(new Date(`${d.date}T00:00:00Z`).getUTCDay() + 6) % 7]} ${d.date}` : Number(d.date.slice(8))}</span>
-                {(d.events.length > 0 || d.deadlines.length > 0) && <span className="size-2 rounded-full bg-accent" aria-label={c.hasEvents} data-testid="cal-event-dot" />}
+                {(d.events.length > 0 || d.deadlines.length > 0 || d.dues.length > 0) && <span className="size-2 rounded-full bg-accent" aria-label={c.hasEvents} data-testid="cal-event-dot" />}
               </span>
               {d.expenseMinor !== 0n && <span className="block tabular text-danger" data-testid="cal-day-expense">−{money(d.expenseMinor)}</span>}
               {d.incomeMinor !== 0n && <span className="block tabular text-success" data-testid="cal-day-income">+{money(d.incomeMinor)}</span>}
@@ -151,7 +151,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
           ) : (
             <p className="text-sm text-muted">{c.noEntries}</p>
           )}
-          {dayData && (dayData.events.length > 0 || dayData.deadlines.length > 0) && (
+          {dayData && (dayData.events.length > 0 || dayData.deadlines.length > 0 || dayData.dues.length > 0) && (
             <ul className="space-y-1 text-sm" data-testid="cal-day-events">
               {dayData.events.map((e) => (
                 <li key={`${e.commitmentId}-${e.dueDate}`} className="flex flex-wrap items-center gap-2" data-testid="cal-day-event" data-state={e.state}>
@@ -164,6 +164,13 @@ export default async function CalendarPage({ params, searchParams }: { params: P
               {dayData.deadlines.map((d) => (
                 <li key={`${d.commitmentId}-${d.type}`} className="text-sm" data-testid="cal-day-deadline">
                   {d.type === "trial" ? t.p5.deadlines.trialChip.replace("{date}", d.date) : t.p5.deadlines.cancelByChip.replace("{date}", d.date)} · {d.name}
+                </li>
+              ))}
+              {dayData.dues.map((d) => (
+                <li key={`${d.source}-${d.id}-${d.no}`} className="flex flex-wrap items-center gap-2" data-testid="cal-day-due">
+                  <Link href={`/app/w/${ctx.tenantId}/${d.source === "bnpl" ? "installments" : "loans"}`} className="font-medium underline">{d.name}</Link>
+                  <span className="text-xs text-muted">{t.p5.bnpl.installmentNo.replace("{no}", String(d.no))}</span>
+                  <span className="tabular">{d.amount} {d.currency}</span>
                 </li>
               ))}
             </ul>

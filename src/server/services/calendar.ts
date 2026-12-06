@@ -4,7 +4,9 @@ import { addDays, todayIn } from "@/lib/capture/parse";
 import { assertPermission, type WorkspaceContext } from "../authz/workspace-access";
 import { getDb } from "../db/client";
 import { financialAccounts, journalEntries, journalEntryLines, ledgerAccounts, transactions } from "../db/schema";
+import { bnplDueBetween } from "./bnpl";
 import { deadlinesBetween, occurrencesInRange, type OccurrenceView } from "./commitments";
+import { dueInstallmentsBetween } from "./loans";
 import { workspaceMoneySettings } from "./ledger";
 import { searchTransactions, type TxnListRow } from "./ledger-ops";
 
@@ -32,6 +34,8 @@ export interface CalendarDay {
   count: number;
   events: (OccurrenceView & { effectiveDate: string })[];
   deadlines: { commitmentId: string; name: string; type: "trial" | "cancel_by"; date: string }[];
+  /** Unpaid installment and loan dues (M16-F05, M15-F07): one entry per installment. */
+  dues: { source: "bnpl" | "loan"; id: string; name: string; no: number; amount: string; currency: string }[];
 }
 
 export function monthRange(month: string) {
@@ -52,7 +56,7 @@ export async function calendarRange(ctx: WorkspaceContext, from: string, to: str
   const { base, timezone } = await workspaceMoneySettings(ctx);
   const today = todayIn(timezone);
   const days = new Map<string, CalendarDay>();
-  for (let d = from; d <= to; d = addDays(d, 1)) days.set(d, { date: d, expenseMinor: 0n, incomeMinor: 0n, count: 0, events: [], deadlines: [] });
+  for (let d = from; d <= to; d = addDays(d, 1)) days.set(d, { date: d, expenseMinor: 0n, incomeMinor: 0n, count: 0, events: [], deadlines: [], dues: [] });
 
   const showMoney = filters.show !== "due" && ctx.permissions.has("reports:read");
   if (showMoney) {
@@ -108,6 +112,10 @@ export async function calendarRange(ctx: WorkspaceContext, from: string, to: str
       days.get(effectiveDate)?.events.push({ ...o, effectiveDate });
     }
     if (!filters.accountId && filters.state !== "paid") for (const d of await deadlinesBetween(ctx, from, to)) days.get(d.date)?.deadlines.push(d);
+  }
+  if (filters.show !== "money" && !filters.accountId && filters.state !== "paid" && ctx.permissions.has("reports:read")) {
+    for (const d of await bnplDueBetween(ctx, from, to)) days.get(d.dueDate)?.dues.push({ source: "bnpl", id: d.planId, name: `${d.provider}: ${d.merchant}`, no: d.no, amount: d.total, currency: d.currency });
+    for (const d of await dueInstallmentsBetween(ctx, from, to, { all: true })) days.get(d.dueDate)?.dues.push({ source: "loan", id: d.loanId, name: d.counterparty, no: d.no, amount: d.payment, currency: d.currency });
   }
   const list = [...days.values()];
   return {

@@ -104,6 +104,27 @@ creating needs `accounts:write` + `transactions:post`; payments need `transactio
 Limits: loans are in the workspace base currency only; changing a loan's terms after creation is not built.
 Tests: `tests/integration/loans.test.ts` (11), E2E loans in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m15-01-loans-ar.png`.
 
+## 2e. Installments and BNPL (M16, added 2026-12-06)
+
+Page «التقسيط» (`/app/w/<id>/installments`; API `/api/v1/workspaces/<id>/installments`, `.../installments/<planId>` POST
+`{action: pay|late_fee|move|settle}`, `.../installments/exposure`). Manual register (e.g. Tabby, Tamara): nothing is read
+from or sent to a provider. Each plan has its own liability ledger account (23xx). Tables `bnpl_plans`,
+`bnpl_installments`, `bnpl_charges` (migration 0016).
+
+| ID | Status | Notes |
+|---|---|---|
+| M16-F01 plan | BUILT + TESTED | Provider, merchant, price, currency (workspace base), category; 4 equal installments by default (4 × 100 for 400) |
+| M16-F02 purchase recognition | BUILT + TESTED | Expense once on the purchase date (full price, its category); unpaid part is a liability. 400 stays 400 after all installments, not 800 |
+| M16-F03 payment matching | BUILT + TESTED | One payment per installment; paying it twice is refused (409); voiding the payment makes it unpaid again |
+| M16-F04 custom schedule | BUILT + TESTED | Unequal amounts and provider dates, down payment; installments must add up to price − down payment; fees entered separately |
+| M16-F05 timeline | BUILT + TESTED | Unpaid installments by date then provider (next 90 days on the page); each appears once in the calendar day list (calendar also shows loan installments) |
+| M16-F06 late fees / changes | PARTIAL | Late fee = its own expense «رسوم تأخير», principal unchanged; move an unpaid due date (audited). **Refunds of BNPL purchases not built** |
+| M16-F07 early settlement | BUILT + TESTED | Needs «تأكدت من مبلغ السداد مع الجهة»; pays the rest, closes every unpaid installment; a lower confirmed amount books the difference as «خصم سداد مبكر» income |
+| M16-F08 exposure | BUILT + TESTED | Outstanding by provider and due within 30/60/90 days (plus overdue); totals equal the unpaid schedules |
+
+Reminders: unpaid installments use the same «تذكير الدفعات» preference as bills and loans; a paid one is never reminded.
+Tests: `tests/integration/bnpl.test.ts` (9), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m16-01-installments-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

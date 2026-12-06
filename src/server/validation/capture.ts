@@ -264,3 +264,29 @@ export const loanActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reminders"), enabled: z.boolean() }).strict(),
 ]);
 export const payoffSchema = z.object({ monthlyBudget: decimal }).strict();
+
+// ------------------------------------------------ M16 installments / BNPL
+
+export const bnplPlanSchema = z
+  .object({
+    provider: z.string().trim().min(1).max(80),
+    merchant: z.string().trim().min(1).max(120),
+    purchaseDate: date,
+    price: decimal,
+    downPayment: decimal.nullish(),
+    currency: z.string().length(3),
+    categoryId: uuid,
+    cashAccountId: uuid.nullish(),
+    count: z.number().int().min(1).max(60).nullish(),
+    firstDueDate: date.nullish(),
+    feePerInstallment: decimal.nullish(),
+    schedule: z.array(z.object({ dueDate: date, amount: decimal, fee: decimal.nullish() }).strict()).max(60).nullish(),
+    notes: z.string().max(500).nullish(),
+  })
+  .strict();
+export const bnplActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("pay"), no: z.number().int().min(1).max(60), date, cashAccountId: uuid.nullish() }).strict(),
+  z.object({ action: z.literal("late_fee"), date, amount: decimal, installmentNo: z.number().int().min(1).max(60).nullish(), cashAccountId: uuid.nullish(), note: z.string().max(200).nullish() }).strict(),
+  z.object({ action: z.literal("move"), no: z.number().int().min(1).max(60), dueDate: date }).strict(),
+  z.object({ action: z.literal("settle"), date, amount: decimal.nullish(), providerConfirmed: z.boolean(), cashAccountId: uuid.nullish() }).strict(),
+]);

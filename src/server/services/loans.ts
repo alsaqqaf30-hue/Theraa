@@ -254,10 +254,10 @@ export async function getLoan(ctx: WorkspaceContext, id: string) {
 }
 
 /** Unpaid installments due in [from, to] on active loans with reminders on (M15-F07). Paid ones never appear. */
-export async function dueInstallmentsBetween(ctx: WorkspaceContext, from: string, to: string) {
+export async function dueInstallmentsBetween(ctx: WorkspaceContext, from: string, to: string, opts: { all?: boolean } = {}) {
   const out: { loanId: string; counterparty: string; direction: "borrowed" | "lent"; no: number; dueDate: string; payment: string; currency: string }[] = [];
   for (const l of await listLoans(ctx)) {
-    if (!l.reminders || l.state !== "active") continue;
+    if ((!l.reminders && !opts.all) || l.state !== "active") continue;
     for (const i of l.installments) {
       if (i.state === "paid" || i.dueDate < from || i.dueDate > to) continue;
       out.push({ loanId: l.id, counterparty: l.counterparty, direction: l.direction, no: i.no, dueDate: i.dueDate, payment: i.payment, currency: l.currency });
@@ -268,7 +268,7 @@ export async function dueInstallmentsBetween(ctx: WorkspaceContext, from: string
 
 // -------------------------------------------------------------------- writes
 
-async function ensureCategory(tx: DbExecutor, tenantId: string, key: string, kind: "income" | "expense", nameAr: string, nameEn: string) {
+export async function ensureCategory(tx: DbExecutor, tenantId: string, key: string, kind: "income" | "expense", nameAr: string, nameEn: string) {
   await tx.insert(categories).values({ tenantId, kind, nameAr, nameEn, systemKey: key, sortOrder: 900 }).onConflictDoNothing();
   const [c] = await tx.select({ id: categories.id }).from(categories).where(and(eq(categories.tenantId, tenantId), eq(categories.systemKey, key)));
   return c.id;
@@ -282,7 +282,7 @@ const CATS = {
 } as const;
 const cat = (tx: DbExecutor, tenantId: string, c: (typeof CATS)[keyof typeof CATS]) => ensureCategory(tx, tenantId, c[0], c[1], c[2], c[3]);
 
-const line = (ledgerAccountId: string, direction: "debit" | "credit", amountMinor: bigint, currency: string, categoryId?: string): LineInput => ({
+export const line = (ledgerAccountId: string, direction: "debit" | "credit", amountMinor: bigint, currency: string, categoryId?: string): LineInput => ({
   ledgerAccountId,
   direction,
   amountMinor,
