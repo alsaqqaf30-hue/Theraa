@@ -5,3 +5,4 @@ export * from "./tenancy";
 export * from "./finance";
 export * from "./audit";
 export * from "./capture";
+export * from "./agent";

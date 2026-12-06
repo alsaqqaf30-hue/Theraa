@@ -39,7 +39,7 @@ export const captureDraftStatus = pgEnum("capture_draft_status", ["draft", "post
 export const captureKind = pgEnum("capture_kind", ["expense", "income"]);
 export const integrationMode = pgEnum("integration_mode", ["simulation", "live"]);
 export const outboundStatus = pgEnum("outbound_status", ["simulated", "sent", "delivered", "read", "failed", "blocked"]);
-export const reminderChannel = pgEnum("reminder_channel", ["in_app", "whatsapp", "call"]);
+export const reminderChannel = pgEnum("reminder_channel", ["in_app", "whatsapp", "call", "push"]);
 export const reminderOutcome = pgEnum("reminder_outcome", ["sent", "answered", "snoozed", "no_answer", "failed"]);
 
 /**
@@ -135,6 +135,10 @@ export const whatsappIdentities = pgTable(
     defaultTenantId: uuid("default_tenant_id").references(() => tenants.id, { onDelete: "set null" }),
     allowPreviews: boolean("allow_previews").notNull().default(true),
     allowReminders: boolean("allow_reminders").notNull().default(false),
+    /** Opt-in: answer "how much did I spend" with minimal totals over WhatsApp (M11-F14). Off by default. */
+    allowSummaries: boolean("allow_summaries").notNull().default(false),
+    /** Last inbound message: opens Meta's 24-hour customer-service window for free-form replies. */
+    lastInboundAt: ts("last_inbound_at"),
     revokedAt: ts("revoked_at"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },

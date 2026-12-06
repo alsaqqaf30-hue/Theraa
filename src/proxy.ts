@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 /**
  * 1. Optional site-wide password for test deployments: when SITE_PASSWORD is
  *    set, every request needs HTTP Basic auth (any username, that password).
- *    The WhatsApp webhook is exempt because it verifies its own signature.
+ *    WhatsApp/Twilio webhooks and the cron route are exempt: they verify their
+ *    own signature or bearer secret.
  * 2. Optimistic redirect only: if there is no session cookie at all, send the
  *    visitor to /login before rendering. Real authentication and authorisation
  *    happen server-side in every page (requirePageSession) and API route.
@@ -12,7 +13,9 @@ import { NextResponse, type NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const sitePassword = process.env.SITE_PASSWORD;
   const path = request.nextUrl.pathname; // excludes basePath
-  if (sitePassword && !path.startsWith("/api/whatsapp/")) {
+  // Provider callbacks verify their own signatures / bearer secret.
+  const exempt = path.startsWith("/api/whatsapp/") || path.startsWith("/api/calls/") || path.startsWith("/api/cron/");
+  if (sitePassword && !exempt) {
     if (!basicAuthOk(request.headers.get("authorization"), sitePassword)) {
       return new NextResponse("Authentication required / مطلوب كلمة المرور", {
         status: 401,

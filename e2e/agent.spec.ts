@@ -1,0 +1,76 @@
+import { expect, test, type Page } from "@playwright/test";
+import { newEmail, registerVerifiedWithPersonal, SHOTS } from "./helpers";
+
+/**
+ * AI agent UI against the production build. The model is a scripted stand-in
+ * (APP_ENV=test, ai-e2e-* accounts only); tools, permission checks, proposal
+ * cards and the server-side confirmation are the real app.
+ */
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+let ws: string;
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  page = await context.newPage();
+  ws = await registerVerifiedWithPersonal(page, "مستخدم المساعد", newEmail("ai-e2e"));
+  await page.goto(`/app/w/${ws}/accounts`);
+  await page.getByTestId("account-add").click();
+  await page.getByTestId("account-name").fill("محفظة كاش");
+  await page.getByTestId("account-kind").selectOption("cash_wallet");
+  await page.getByTestId("account-opening").fill("500");
+  await page.getByTestId("account-create").click();
+  await expect(page.getByTestId("account-card")).toHaveCount(1);
+});
+
+async function ask(q: string) {
+  await page.getByTestId("chat-input").fill(q);
+  await page.getByTestId("chat-send").click();
+  const n = await page.getByTestId("chat-user").count();
+  await expect(page.getByTestId("chat-bot")).toHaveCount(n);
+  return page.getByTestId("chat-bot").nth(n - 1); // fixed index: later questions don't move it
+}
+
+test("agent proposes, nothing changes until Confirm, then the entry is posted and counted", async () => {
+  await page.goto(`/app/w/${ws}/assistant`);
+  const p = await ask("سجل 45 درهم غداء اليوم من الكاش");
+  await expect(p).toHaveAttribute("data-mode", "ai");
+  const card = p.getByTestId("agent-action");
+  await expect(card).toHaveAttribute("data-type", "create_drafts");
+  await expect(card).toContainText("45");
+  await page.screenshot({ path: `${SHOTS}/ai-01-proposal-card-ar.png`, fullPage: true });
+
+  // Before confirming: the posted total is still zero.
+  const before = await ask("كم صرفت هذا الشهر؟");
+  await expect(before).toContainText("0.00");
+  await expect(before.getByTestId("agent-sources")).toBeVisible();
+
+  await card.getByTestId("agent-confirm-post").click();
+  await expect(card).toHaveAttribute("data-state", "confirmed");
+  const after = await ask("كم صرفت هذا الشهر؟");
+  await expect(after).toContainText("45.00");
+  await page.screenshot({ path: `${SHOTS}/ai-02-confirmed-and-answer-ar.png`, fullPage: true });
+});
+
+test("cancel leaves nothing behind", async () => {
+  const p = await ask("سجل 99 درهم");
+  const card = p.getByTestId("agent-action");
+  await card.getByTestId("agent-cancel").click();
+  await expect(card).toHaveAttribute("data-state", "cancelled");
+  const s = await ask("كم صرفت هذا الشهر؟");
+  await expect(s).toContainText("45.00");
+});
+
+test("mobile: proposal card fits a phone screen", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
+  const m = await ctx.newPage();
+  await m.goto(`/app/w/${ws}/assistant`);
+  await m.getByTestId("chat-input").fill("سجل 30 درهم قهوة");
+  await m.getByTestId("chat-send").click();
+  await expect(m.getByTestId("agent-action")).toBeVisible();
+  const box = await m.getByTestId("agent-action").boundingBox();
+  expect(box!.width).toBeLessThanOrEqual(390);
+  await m.screenshot({ path: `${SHOTS}/ai-03-mobile-card-ar.png`, fullPage: true });
+  await ctx.close();
+});

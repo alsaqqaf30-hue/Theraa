@@ -1,0 +1,97 @@
+/**
+ * AI agent, push notifications and reminder calls.
+ *
+ * - ai_pending_actions: every write the AI agent proposes is stored here and
+ *   does NOTHING until the signed-in user confirms it in the app. Confirming
+ *   is a single atomic status change (pending → confirmed), so a repeated
+ *   confirm cannot run the action twice. The payload is server-side: the
+ *   browser only sends the action id and the decision.
+ * - ai_usage_daily: per-user daily request/token counters for the usage limit.
+ * - push_subscriptions: Web Push endpoints (VAPID). No message text is stored.
+ * - call_sessions: one row per outbound reminder call (provider call id,
+ *   status, outcome). No recording, no transcript, no amount.
+ */
+import { sql } from "drizzle-orm";
+import { check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { users } from "./auth";
+import { reminderRuns } from "./capture";
+import { tenants } from "./tenancy";
+
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+export const aiPendingActions = pgTable(
+  "ai_pending_actions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    payload: jsonb("payload").notNull(),
+    status: text("status").notNull().default("pending"),
+    result: jsonb("result"),
+    errorCode: text("error_code"),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    decidedAt: ts("decided_at"),
+  },
+  (t) => [
+    check("ai_pending_actions_status", sql`${t.status} in ('pending', 'confirmed', 'cancelled', 'expired', 'failed')`),
+    check("ai_pending_actions_type", sql`${t.type} in ('create_drafts', 'post_drafts', 'set_budget', 'create_commitment', 'void_transaction', 'create_transfer')`),
+    index("ai_pending_actions_user_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+export const aiUsageDaily = pgTable(
+  "ai_usage_daily",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    requests: integer("requests").notNull().default(0),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    failures: integer("failures").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    lastSuccessAt: ts("last_success_at"),
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [uniqueIndex("push_subscriptions_endpoint_idx").on(t.endpoint), index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+export const callSessions = pgTable(
+  "call_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reminderRunId: uuid("reminder_run_id").references(() => reminderRuns.id, { onDelete: "set null" }),
+    provider: text("provider").notNull(),
+    providerCallId: text("provider_call_id"),
+    status: text("status").notNull().default("queued"),
+    outcome: text("outcome"),
+    draftCount: integer("draft_count").notNull().default(0),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("call_sessions_provider_call_idx").on(t.providerCallId), index("call_sessions_user_idx").on(t.userId, t.createdAt)],
+);

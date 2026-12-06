@@ -1,4 +1,5 @@
 import { ReminderSettingsForm } from "@/components/capture/ChannelSettings";
+import { PushToggle } from "@/components/capture/PushToggle";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { getI18n } from "@/lib/i18n/server";
 import { requirePageSession } from "@/server/auth/session";
@@ -19,6 +20,7 @@ export default async function RemindersPage() {
   return (
     <div className="max-w-3xl space-y-6" data-testid="reminders-page">
       <PageHeader title={p5.reminders.title} subtitle={p5.reminders.subtitle} />
+      <PushToggle t={p5} />
       <ReminderSettingsForm t={p5} initial={settings} workspaces={workspaces} simulation={getEnv().APP_ENV !== "production"} />
       <section className="card p-5 sm:p-6">
         <h2 className="mb-3 text-base font-semibold">{p5.reminders.history}</h2>

@@ -51,7 +51,7 @@ export const assistantSchema = z.object({ text: z.string().trim().min(1).max(500
 
 export const linkPhoneSchema = z.object({ phone: z.string().trim().min(8).max(20) }).strict();
 export const whatsappPrefsSchema = z
-  .object({ defaultTenantId: uuid.nullish(), allowPreviews: z.boolean().optional(), allowReminders: z.boolean().optional() })
+  .object({ defaultTenantId: uuid.nullish(), allowPreviews: z.boolean().optional(), allowReminders: z.boolean().optional(), allowSummaries: z.boolean().optional() })
   .strict();
 export const simulateSchema = z
   .object({
@@ -69,7 +69,7 @@ export const reminderSettingsSchema = z
     tenantId: uuid.nullable(),
     paused: z.boolean(),
     slots: z
-      .array(z.object({ slot: z.enum(["10:00", "15:00", "22:00"]), enabled: z.boolean(), channel: z.enum(["in_app", "whatsapp", "call"]) }).strict())
+      .array(z.object({ slot: z.enum(["10:00", "15:00", "22:00"]), enabled: z.boolean(), channel: z.enum(["in_app", "whatsapp", "call", "push"]) }).strict())
       .length(3),
   })
   .strict();

@@ -25,7 +25,7 @@ export default async function WhatsAppPage() {
         t={p5}
         linked={identity?.phoneE164 ?? null}
         workspaces={workspaces}
-        prefs={{ defaultTenantId: identity?.defaultTenantId ?? null, allowPreviews: identity?.allowPreviews ?? true, allowReminders: identity?.allowReminders ?? false }}
+        prefs={{ defaultTenantId: identity?.defaultTenantId ?? null, allowPreviews: identity?.allowPreviews ?? true, allowReminders: identity?.allowReminders ?? false, allowSummaries: identity?.allowSummaries ?? false }}
       />
       {mode === "simulation" && <WhatsAppSimulator t={p5} defaultFrom={identity?.phoneE164 ?? "+971500000101"} />}
       <section className="card grid gap-6 p-5 sm:grid-cols-2 sm:p-6" data-testid="wa-log">
