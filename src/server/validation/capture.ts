@@ -480,3 +480,18 @@ export const forecastQuerySchema = z.object({
   monthly: decimal.optional(),
 });
 export const forecastSnapshotSchema = z.object({ endDate: date, scenarioId: uuid.nullish() }).strict();
+
+// ------------------------------------------------ M01 dashboard
+
+const widgetId = z.enum(["summary", "cash", "upcoming", "trend", "categories", "budgets"]);
+export const dashboardQuerySchema = z.object({
+  preset: z.enum(["today", "week", "month", "quarter", "year", "ytd", "all"]).optional(),
+  from: date.optional(),
+  to: date.optional(),
+  asOf: date.optional(),
+});
+export const dashboardPrefsSchema = z.object({
+  order: z.array(widgetId).max(6).optional(),
+  hidden: z.array(widgetId).max(6).optional(),
+  mask: z.boolean().optional(),
+});

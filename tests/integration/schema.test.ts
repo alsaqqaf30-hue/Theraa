@@ -104,7 +104,7 @@ beforeAll(async () => {
 describe("E02 migrations and reference data", () => {
   it("applied all versioned migrations", async () => {
     const rows = await getDb().execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
-    expect(rows[0].n).toBe(23);
+    expect(rows[0].n).toBe(24);
   });
 
   it("currencies table matches the code definitions exactly", async () => {

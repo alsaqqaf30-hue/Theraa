@@ -15,3 +15,4 @@ export * from "./business";
 export * from "./assets";
 export * from "./reports";
 export * from "./forecast";
+export * from "./dashboard";

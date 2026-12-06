@@ -44,10 +44,11 @@ test("full Phase 1A journey: onboarding, business, switcher, modes, combined, la
   await expect(page).toHaveURL(/\/app\/w\//);
   const personalId = page.url().split("/app/w/")[1];
 
-  // Overview is honest: no fabricated numbers in the summary tiles.
+  // Dashboard (M01) is honest: a new workspace shows real zeros and N/A rates, never sample figures.
   const tiles = page.getByTestId("summary-tile");
-  await expect(tiles).toHaveCount(4);
-  for (const text of await tiles.allInnerTexts()) expect(text).not.toMatch(/[0-9٠-٩]/);
+  await expect(tiles).toHaveCount(5);
+  await expect(page.getByTestId("dash-income")).toHaveText("0.00");
+  await expect(page.getByTestId("dash-rate")).toHaveText("غير متاح");
   await expect(page.locator("[data-testid=mode-personal]:visible")).toHaveAttribute("aria-current", "page");
   await page.screenshot({ path: `${SHOTS}/04-personal-overview-ar-desktop.png`, fullPage: true });
 

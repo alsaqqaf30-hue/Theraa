@@ -298,6 +298,36 @@ test("forecast: horizons change the buckets; break-even; a what-if purchase flag
   await page.screenshot({ path: `${SHOTS}/m23-01-forecast-ar.png`, fullPage: true });
 });
 
+test("dashboard: period presets, trend buckets, category drill-down, hide a widget, masking survives a reload", async () => {
+  await page.goto(`/app/w/${ws}`);
+  await expect(page.getByTestId("dashboard")).toBeVisible();
+  await expect(page.getByTestId("summary-tile")).toHaveCount(5);
+  await expect(page.getByTestId("dash-expense")).not.toHaveText("0.00");
+  expect(await page.getByTestId("dash-trend-bucket").count()).toBeGreaterThanOrEqual(6);
+  await page.screenshot({ path: `${SHOTS}/m01-01-dashboard-ar.png`, fullPage: true });
+  await page.getByTestId("dash-p-ytd").click();
+  await expect(page.getByTestId("dash-p-ytd")).toHaveAttribute("aria-current", "true");
+  await expect(page.getByTestId("dash-range")).toContainText("-01-01");
+  // Drill-down opens the ledger filtered to that category and period.
+  await page.getByTestId("dash-cat-link").first().click();
+  await expect(page).toHaveURL(/categoryId=.*from=.*to=/);
+  await expect(page.getByTestId("transactions-page")).toBeVisible();
+  // Hide the trend widget.
+  await page.goto(`/app/w/${ws}`);
+  await page.getByTestId("dash-customize").locator("summary").click();
+  await page.getByTestId("dash-vis-trend").uncheck();
+  await page.getByTestId("dash-save").click();
+  await expect(page.getByTestId("w-trend")).toHaveCount(0);
+  // Mask amounts; still masked after reload.
+  await page.getByTestId("dash-mask").click();
+  await expect(page.getByTestId("dash-income")).toHaveText("••••");
+  await page.reload();
+  await expect(page.getByTestId("dash-income")).toHaveText("••••");
+  await expect(page.getByTestId("w-trend")).toHaveCount(0);
+  await page.getByTestId("dash-mask").click();
+  await expect(page.getByTestId("dash-income")).not.toHaveText("••••");
+});
+
 test("business: a 1000 invoice is issued, 400 received leaves 600; the print view shows the total", async () => {
   const biz = await createBusiness(page, "شركة تجريبية ذ.م.م");
   await page.goto(`/app/w/${biz}/accounts`);

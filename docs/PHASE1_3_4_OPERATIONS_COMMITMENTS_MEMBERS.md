@@ -280,6 +280,31 @@ Overdue items are placed on today. Items in other currencies are listed as exclu
 
 Tests: `tests/integration/forecast.test.ts` (12), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m23-01-forecast-ar.png`.
 
+## 2k. Main dashboard (M01, added 2026-12-07)
+
+The workspace overview (`/app/w/<id>`) is now the dashboard; the old empty tiles are gone. API: `/api/v1/workspaces/<id>/dashboard` GET
+(`preset=today|week|month|quarter|year|ytd|all` + optional `asOf`, or `from`+`to` inclusive), `/dashboard/prefs` GET/PUT `{order, hidden, mask}`.
+Table `dashboard_prefs` (migration 0023), one row per user per workspace. Needs `reports:read`; budget tiles also need `budgets:read`.
+Figures use the Reports rule (posted/reconciled, live entries, base-currency amounts, transfers excluded) for the open workspace only.
+
+| ID | Status | Notes |
+|---|---|---|
+| M01-F01 scope | PARTIAL | Every widget uses the open workspace (business never shows personal). Combined / all-businesses figures are still not computed (M04) |
+| M01-F02 presets | BUILT + TESTED | Today, week (Mon–Sun), month, quarter, year (whole period), YTD (1 Jan → as-of date), all time (first entry → as-of, ≤ 20 years) |
+| M01-F03 custom range | BUILT + TESTED | Inclusive start/end in the workspace timezone; both boundaries counted; reversed, half or impossible dates → 400 |
+| M01-F04 income | BUILT + TESTED | 1000 income + 100 borrowed = 1000 income (loans, owner capital and transfers are not income-class) |
+| M01-F05 expenses | BUILT + TESTED | 600 spending + 50 transfer = 600 (transfers and debt principal excluded) |
+| M01-F06 savings and rates | BUILT + TESTED | 1000 − 600 = 400, expense ratio 60%, savings rate 40%; zero income → «غير متاح» |
+| M01-F07 cash | BUILT + TESTED | Per cash account (bank, savings, cash, wallet): cleared = posted balance; pending = saved unposted drafts on that account; 2000 with a 100 draft → 1900 projected. Other-currency accounts listed but not added to the total |
+| M01-F08 upcoming | BUILT + TESTED | Unpaid commitment bills, borrowed-loan and BNPL installments due within 14 days plus overdue; a bill appears once and disappears when matched to its payment |
+| M01-F09 trend | BUILT + TESTED | Monthly income / expense / savings; at least 6 buckets including empty months; bars have hover/focus titles plus a data table for screen readers |
+| M01-F10 category drill-down | BUILT + TESTED | Share, total, monthly average, count; the name opens Transactions filtered to that category and the same dates |
+| M01-F11 budget tiles | BUILT + TESTED | Average monthly budget vs average monthly actual over the budgeted months in range (last 12 at most): 500 vs 600 → «تجاوز بـ 100» |
+| M01-F12 layout and privacy | BUILT + TESTED | Reorder (↑/↓), hide/show widgets, «إخفاء المبالغ» masks every amount; saved per user and still applied after reload |
+
+Tests: `tests/integration/dashboard.test.ts` (13), E2E in `e2e/agent.spec.ts` (Phase 1A journey updated for the real zero tiles);
+screenshot `docs/screenshots/m01-01-dashboard-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
