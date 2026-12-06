@@ -9,6 +9,7 @@ import { notFound, validationFailed } from "../errors";
 import { listBudgets } from "./budgets";
 import { deadlinesBetween, upcomingOccurrences } from "./commitments";
 import { bnplDueBetween } from "./bnpl";
+import { cardStatementsDue } from "./cards";
 import { dueInstallmentsBetween } from "./loans";
 import { periodSummary, workspaceMoneySettings } from "./ledger";
 import { sendPush } from "./push";
@@ -197,6 +198,18 @@ export async function runNotifications(now: Date = new Date()) {
           waText: `تذكير ثراء: ${what} مستحق ${when}. التفاصيل في التطبيق.`,
           waFiguresText: `تذكير ثراء: ${what} مستحق ${when} بمبلغ ${d.total} ${d.currency}.`,
           url: `/app/w/${ctx.tenantId}/installments`,
+        });
+        if (r) out.push(r);
+      }
+      // M17-F09: card statements with something still to pay; a fully paid statement stops its reminder.
+      for (const d of await cardStatementsDue(ctx, today, addDays(today, p.billDaysBefore))) {
+        const when = d.dueDate === today ? "اليوم" : d.dueDate === addDays(today, 1) ? "غدًا" : d.dueDate;
+        const r = await deliver(p.userId, channel, "card_reminder", `card:${p.userId}:${d.statementId}`, {
+          title: "سداد البطاقة",
+          pushBody: `موعد سداد ${d.name} ${when}.`,
+          waText: `تذكير ثراء: موعد سداد ${d.name} ${when}. التفاصيل في التطبيق.`,
+          waFiguresText: `تذكير ثراء: موعد سداد ${d.name} ${when}. المتبقي للحد الأدنى ${d.minimumRemaining} وللكشف كاملًا ${d.fullRemaining} ${d.currency}.`,
+          url: `/app/w/${ctx.tenantId}/cards`,
         });
         if (r) out.push(r);
       }

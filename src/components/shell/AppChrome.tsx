@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarClock, CalendarDays, Target, HandCoins, ShoppingBag, MessageCircle, Users, PiggyBank, Briefcase, FolderTree, Home, Layers, Menu, ReceiptText, Settings2, User, Wallet, X } from "lucide-react";
+import { BarChart3, CalendarClock, CalendarDays, Target, HandCoins, ShoppingBag, CreditCard, MessageCircle, Users, PiggyBank, Briefcase, FolderTree, Home, Layers, Menu, ReceiptText, Settings2, User, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -31,6 +31,7 @@ function navFor(active: ActiveScope, t: ShellT): NavItem[] {
       { href: `${base}/calendar`, label: t.nav.calendar, icon: CalendarDays },
       { href: `${base}/goals`, label: t.nav.goals, icon: Target },
       { href: `${base}/loans`, label: t.nav.loans, icon: HandCoins },
+      { href: `${base}/cards`, label: t.nav.cards, icon: CreditCard },
       { href: `${base}/installments`, label: t.nav.installments, icon: ShoppingBag },
       { href: `${base}/accounts`, label: t.nav.accounts, icon: Wallet },
       { href: `${base}/reports`, label: t.nav.reports, icon: BarChart3 },

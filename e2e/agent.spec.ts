@@ -178,6 +178,32 @@ test("installments: a 4 × 100 plan, pay the first; timeline covers the next 90 
   await page.screenshot({ path: `${SHOTS}/m16-01-installments-ar.png`, fullPage: true });
 });
 
+test("cards: limit 10000 with 3000 owed shows 7000 available; a statement and a partial payment show what is left", async () => {
+  await page.goto(`/app/w/${ws}/cards`);
+  await expect(page.getByTestId("cards-empty")).toBeVisible();
+  await page.getByTestId("card-name").fill("بطاقة تجريبية");
+  await page.getByTestId("card-last4").fill("1234");
+  await page.getByTestId("card-limit").fill("10000");
+  await page.getByTestId("card-opening").fill("3000");
+  await page.getByTestId("card-submit").click();
+  const card = page.getByTestId("card-panel").first();
+  await expect(card.getByTestId("card-available")).toHaveText("7000.00");
+  await expect(card.getByTestId("card-utilization")).toHaveText("30.00%");
+  await expect(card).toContainText("•••• 1234");
+  await card.locator("summary").first().click();
+  const yesterday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" }).format(new Date(Date.now() - 86_400_000));
+  await card.getByTestId("stmt-close").fill(yesterday); // payments count from the day after the statement
+  await card.getByTestId("stmt-balance").fill("3000");
+  await card.getByTestId("stmt-min").fill("150");
+  await card.getByTestId("stmt-save").click();
+  await expect(card.getByTestId("card-statement")).toBeVisible();
+  await card.getByTestId("card-pay-amount").fill("100");
+  await card.getByTestId("card-pay").click();
+  await expect(card.getByTestId("card-min-remaining")).toHaveText("50.00");
+  await expect(card.getByTestId("card-outstanding")).toHaveText("2900.00");
+  await page.screenshot({ path: `${SHOTS}/m17-01-cards-ar.png`, fullPage: true });
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

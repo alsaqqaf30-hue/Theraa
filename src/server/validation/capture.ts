@@ -290,3 +290,26 @@ export const bnplActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("move"), no: z.number().int().min(1).max(60), dueDate: date }).strict(),
   z.object({ action: z.literal("settle"), date, amount: decimal.nullish(), providerConfirmed: z.boolean(), cashAccountId: uuid.nullish() }).strict(),
 ]);
+
+// ------------------------------------------------ M17 credit cards
+
+const cardProfileFields = {
+  issuer: z.string().trim().max(80).nullish(),
+  last4: z.string().trim().max(25).nullish(),
+  limit: decimal.nullish(),
+  statementDay: z.number().int().min(1).max(28).nullish(),
+  dueDays: z.number().int().min(0).max(60).nullish(),
+};
+export const cardCreateSchema = z
+  .object({ name: z.string().trim().min(1).max(80), currency: z.string().length(3), openingBalance: decimal.nullish(), ...cardProfileFields })
+  .strict();
+export const cardActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("profile"), ...cardProfileFields }).strict(),
+  z.object({ action: z.literal("statement"), closeDate: date, dueDate: date.nullish(), statementBalance: decimal, minimumDue: decimal }).strict(),
+  z.object({ action: z.literal("pay"), fromAccountId: uuid, amount: decimal, date }).strict(),
+  z.object({ action: z.literal("charge"), kind: z.enum(["interest", "annual_fee", "other_fee"]), amount: decimal, date }).strict(),
+  z.object({ action: z.literal("points"), points: z.number().int().min(-10_000_000).max(10_000_000), date, note: z.string().max(200).nullish() }).strict(),
+  z
+    .object({ action: z.literal("cashback"), amount: decimal, date, classification: z.enum(["income", "spending_reduction"]), categoryId: uuid.nullish(), note: z.string().max(200).nullish() })
+    .strict(),
+]);

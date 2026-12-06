@@ -83,6 +83,7 @@ export const en: Dictionary = {
     assistant: "Assistant",
     commitments: "Commitments",
     calendar: "Calendar",
+    cards: "Cards",
     installments: "Installments",
     loans: "Loans",
     goals: "Goals",

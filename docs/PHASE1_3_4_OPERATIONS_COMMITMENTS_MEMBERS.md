@@ -125,6 +125,29 @@ from or sent to a provider. Each plan has its own liability ledger account (23xx
 Reminders: unpaid installments use the same «تذكير الدفعات» preference as bills and loans; a paid one is never reminded.
 Tests: `tests/integration/bnpl.test.ts` (9), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m16-01-installments-ar.png`.
 
+## 2f. Credit cards (M17, added 2026-12-06)
+
+Page «البطاقات» (`/app/w/<id>/cards`; API `/api/v1/workspaces/<id>/cards` GET summary / POST new card,
+`.../cards/<accountId>` POST `{action: profile|statement|pay|charge|points|cashback}`). A card is a `credit_card`
+financial account (liability). Tables `card_profiles`, `card_statements`, `card_charges`, `card_rewards` (migration 0017).
+Only the last four digits are stored (longer input is cut to the last four).
+
+| ID | Status | Notes |
+|---|---|---|
+| M17-F01 card account | BUILT + TESTED | Issuer, masked number, currency; an opening balance is a liability against equity and does not change cash |
+| M17-F02 limit / available | BUILT + TESTED | Limit 10000, owed 3000 → 7000 available, kept apart from cash |
+| M17-F03 statements | BUILT + TESTED | Statement date, due date (default = statement + "days to due"), statement balance and minimum entered from the bank's statement; spending after the statement date shown separately. No automatic cycle generation |
+| M17-F04 purchases | BUILT + TESTED | Normal expense on the card account: card +200, bank unchanged until repayment |
+| M17-F05 repayments | BUILT + TESTED | «سدّد» = transfer bank → card; not a second expense |
+| M17-F06 minimum / full | BUILT + TESTED | Paid since the statement (transfers in after the statement date) vs minimum and full balance: 100 against 150 leaves 50 |
+| M17-F07 interest / fees | BUILT + TESTED | 25 interest: card +25, expense +25 under «فوائد البطاقة»; fees under «رسوم البطاقة» |
+| M17-F08 utilization | BUILT + TESTED | 500 / 2000 = 25%; unknown limit = N/A and left out of the overall figure (listed) |
+| M17-F09 due reminders | BUILT + TESTED | Same «تذكير الدفعات» preference; once per statement; a fully paid statement is not reminded |
+| M17-F10 rewards | BUILT + TESTED | Points are a count only (no ledger, no net worth); actual cashback credited to the card as income «استرداد نقدي» or as a reduction of a chosen expense category |
+
+Limits: interest/fees/cashback on base-currency cards only. Tests: `tests/integration/cards.test.ts` (9), E2E in
+`e2e/agent.spec.ts`; screenshot `docs/screenshots/m17-01-cards-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
