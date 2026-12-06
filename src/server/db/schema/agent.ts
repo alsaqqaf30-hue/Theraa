@@ -112,6 +112,9 @@ export const notificationPrefs = pgTable("notification_prefs", {
   /** M11-F16: remind before a planned commitment (bill/subscription) is due; a paid/drafted/skipped one is never reminded. */
   billReminders: boolean("bill_reminders").notNull().default(false),
   billDaysBefore: integer("bill_days_before").notNull().default(1),
+  /** Quiet hours in the workspace timezone (M13-F07): no reminders from quietStart until quietEnd (may wrap midnight). */
+  quietStart: integer("quiet_start"),
+  quietEnd: integer("quiet_end"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [
   check("notification_prefs_frequency", sql`${t.summaryFrequency} in ('off', 'daily', 'weekly', 'monthly')`),
@@ -119,6 +122,7 @@ export const notificationPrefs = pgTable("notification_prefs", {
   check("notification_prefs_threshold", sql`${t.budgetThreshold} between 50 and 95`),
   check("notification_prefs_hour", sql`${t.summaryHour} between 6 and 22`),
   check("notification_prefs_bill_days", sql`${t.billDaysBefore} between 0 and 7`),
+  check("notification_prefs_quiet", sql`(${t.quietStart} is null) = (${t.quietEnd} is null) and (${t.quietStart} is null or (${t.quietStart} between 0 and 23 and ${t.quietEnd} between 0 and 23 and ${t.quietStart} <> ${t.quietEnd}))`),
 ]);
 
 /** M14-F04: a recurring-payment suggestion the workspace declined. Declining changes no transaction. */

@@ -1,8 +1,10 @@
+import { GoalExtras, SavingsGroups } from "@/components/capture/GoalsExtraUI";
 import { FundingHelper, GoalCard, GoalForm } from "@/components/capture/GoalsUI";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { todayIn } from "@/lib/capture/parse";
 import { getI18n } from "@/lib/i18n/server";
-import { listGoals, type GoalView } from "@/server/services/goals";
+import { goalChallenge, listGoals, type GoalView } from "@/server/services/goals";
+import { listGroups } from "@/server/services/savings-groups";
 import { listAccounts, workspaceMoneySettings } from "@/server/services/ledger";
 import { getPageWorkspace } from "../access";
 
@@ -26,11 +28,13 @@ export default async function GoalsPage({ params }: { params: Promise<{ workspac
     );
   }
   const canManage = ctx.permissions.has("budgets:write");
-  const [{ items, warnings }, settings, accounts] = await Promise.all([
+  const [{ items, warnings }, settings, accounts, groups] = await Promise.all([
     listGoals(ctx),
     workspaceMoneySettings(ctx),
     ctx.permissions.has("accounts:read") ? listAccounts(ctx) : Promise.resolve([]),
+    listGroups(ctx),
   ]);
+  const challenges = new Map(await Promise.all(items.map(async (x) => [x.id, await goalChallenge(ctx, x.id)] as const)));
   const today = todayIn(settings.timezone);
   const accs = accounts.filter((a) => !a.isLiability).map((a) => ({ id: a.id, name: a.name, currency: a.currency }));
   return (
@@ -44,11 +48,18 @@ export default async function GoalsPage({ params }: { params: Promise<{ workspac
       {items.length === 0 ? <p className="card p-4 text-sm text-muted" data-testid="goals-empty">{g.empty}</p> : (
         <ul className="grid gap-3 lg:grid-cols-2" data-testid="goal-list">
           {items.map((x) => (
-            <GoalCard key={x.id} t={t.p5} workspaceId={ctx.tenantId} goal={clientGoal(x)} accounts={accs} canManage={canManage} today={today} />
+            <GoalCard key={x.id} t={t.p5} workspaceId={ctx.tenantId} goal={clientGoal(x)} accounts={accs} canManage={canManage} today={today}>
+              <GoalExtras t={t.p5} workspaceId={ctx.tenantId} goalId={x.id} milestones={x.milestones} reached={x.reachedMilestones} canManage={canManage}
+                challenge={(() => { const c = challenges.get(x.id); return c ? { period: c.period, target: c.target, streak: c.streak, best: c.best, current: c.current } : null; })()} />
+            </GoalCard>
           ))}
         </ul>
       )}
       {canManage && items.some((x) => x.status === "active") && <FundingHelper t={t.p5} workspaceId={ctx.tenantId} currency={settings.base} today={today} />}
+      <SavingsGroups t={t.p5} workspaceId={ctx.tenantId} accounts={accs.filter((a) => a.currency === settings.base).map((a) => ({ id: a.id, name: a.name }))} baseCurrency={settings.base} today={today}
+        canManage={canManage} canPost={ctx.permissions.has("transactions:post")}
+        groups={groups.map((g) => ({ id: g.id, name: g.name, members: g.members, contribution: g.contribution, currency: g.currency, myTurn: g.myTurn, payout: g.payout, claim: g.claim,
+          remainingCommitments: g.remainingCommitments, contributedCount: g.contributedCount, state: g.state, expectedReceipt: { date: g.expectedReceipt.date, amount: g.expectedReceipt.amount, received: g.expectedReceipt.received }, rounds: g.rounds }))} />
       {canManage && <GoalForm t={t.p5} workspaceId={ctx.tenantId} baseCurrency={settings.base} accounts={accs} canSuggest={ctx.permissions.has("reports:read")} />}
     </div>
   );

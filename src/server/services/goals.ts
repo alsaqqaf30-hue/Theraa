@@ -5,7 +5,7 @@ import { Money, isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import { recordAudit, type RequestMeta } from "../audit/audit";
 import { assertPermission, type WorkspaceContext } from "../authz/workspace-access";
 import { getDb, type DbExecutor } from "../db/client";
-import { financialAccounts, goalAllocations, goals } from "../db/schema";
+import { financialAccounts, goalAllocations, goalChallenges, goals } from "../db/schema";
 import { conflict, notFound, validationFailed } from "../errors";
 import { listAccounts, parseAmountMinor, periodSummary, workspaceMoneySettings } from "./ledger";
 import { createTransfer } from "./ledger-ops";
@@ -53,6 +53,9 @@ export interface GoalView {
   essentialMonthly: string | null;
   status: "active" | "completed" | "archived";
   completedAt: string | null;
+  /** Configured milestone percentages and which of them are reached (M18-F09). */
+  milestones: number[];
+  reachedMilestones: number[];
 }
 
 export function computeGoal(g: Pick<Goal, "targetMinor" | "currency" | "dueDate">, savedMinor: bigint, today: string) {
@@ -93,7 +96,16 @@ function toView(g: Goal, savedMinor: bigint, today: string): GoalView {
     essentialMonthly: g.essentialMonthlyMinor !== null ? dec(g.essentialMonthlyMinor, g.currency) : null,
     status: g.status,
     completedAt: g.completedAt?.toISOString() ?? null,
+    milestones: [...g.milestones].sort((a, b) => a - b),
+    reachedMilestones: [...g.milestones].filter((m) => savedMinor * 100n >= g.targetMinor * BigInt(m)).sort((a, b) => a - b),
   };
+}
+
+/** 1..99, unique, at most 5 (100 = completion is always on). */
+export function cleanMilestones(list: number[] | null | undefined) {
+  const out = [...new Set((list ?? []).map(Number))].filter((m) => Number.isInteger(m) && m >= 1 && m <= 99).sort((a, b) => a - b);
+  if (out.length > 5) throw invalid("milestones", "At most 5 milestones", "too_many");
+  return out;
 }
 
 async function savedByGoal(db: DbExecutor, ctx: WorkspaceContext, ids: string[]) {
@@ -120,6 +132,7 @@ export interface GoalInput {
   emergencyMonths?: number | null;
   essentialMonthly?: string | null;
   linkedAccountId?: string | null;
+  milestones?: number[] | null;
 }
 
 /** Average monthly spending over the last 3 full months (base currency): a suggestion for the emergency fund (M18-F02). */
@@ -168,6 +181,7 @@ export async function createGoal(ctx: WorkspaceContext, input: GoalInput, reques
         emergencyMonths: input.kind === "emergency" ? input.emergencyMonths! : null,
         essentialMonthlyMinor: essential,
         linkedAccountId: input.linkedAccountId || null,
+        milestones: cleanMilestones(input.milestones),
         createdByUserId: ctx.userId,
       })
       .returning();
@@ -259,14 +273,19 @@ async function allocate(ctx: WorkspaceContext, id: string, amountMinor: bigint, 
       await tx.update(goals).set({ status, version: g.version + 1, updatedAt: new Date() }).where(eq(goals.id, id));
     }
     await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: amountMinor > 0n ? "goal.contributed" : "goal.withdrawn", entityType: "goal", entityId: id, after: { amount: dec(amountMinor, g.currency), saved: dec(after, g.currency), transferTransactionId: transferId }, request });
-    return { goal: toView({ ...g, status }, after, await today(ctx, tx)), completedNow };
+    // Milestones crossed upward by this move (each is notified once ever, by its key).
+    const crossed = g.milestones.filter((m) => before * 100n < g.targetMinor * BigInt(m) && after * 100n >= g.targetMinor * BigInt(m));
+    return { goal: toView({ ...g, status }, after, await today(ctx, tx)), completedNow, crossed };
   });
+  for (const m of result.crossed) {
+    await notifyOnce(ctx.userId, "goal_milestone", `goal:${id}:milestone:${m}`, { title: "مرحلة هدف", text: `وصلت ${m}٪ من هدف «${result.goal.name}».`, url: `/app/w/${ctx.tenantId}/goals` });
+  }
   if (result.completedNow) {
     // M18-F09: once per goal, whatever later withdrawals/contributions do.
     await notifyOnce(ctx.userId, "goal_completed", `goal:${id}:completed`, { title: "هدف مكتمل 🎉", text: `وصلت هدف «${result.goal.name}».`, url: `/app/w/${ctx.tenantId}/goals` });
   }
   const { warnings } = await listGoals(ctx);
-  return { ...result, warnings };
+  return { goal: result.goal, completedNow: result.completedNow, warnings };
 }
 
 export async function setGoalStatus(ctx: WorkspaceContext, id: string, action: "archive" | "unarchive", request?: RequestMeta) {
@@ -328,4 +347,97 @@ export async function goalScenario(ctx: WorkspaceContext, id: string, input: { a
     projectedDate = `${target.toISOString().slice(0, 7)}-${String(Math.min(d, last)).padStart(2, "0")}`;
   }
   return { scenario: view, projectedDate, live: toView(g, saved, t) };
+}
+
+export async function setGoalMilestones(ctx: WorkspaceContext, id: string, milestones: number[], request?: RequestMeta) {
+  assertPermission(ctx, "budgets:write");
+  return getDb().transaction(async (tx) => {
+    const g = await lockGoal(tx, ctx, id);
+    const list = cleanMilestones(milestones);
+    await tx.update(goals).set({ milestones: list, version: g.version + 1, updatedAt: new Date() }).where(eq(goals.id, id));
+    await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "goal.milestones_set", entityType: "goal", entityId: id, after: { milestones: list }, request });
+    const saved = (await savedByGoal(tx, ctx, [id])).get(id) ?? 0n;
+    return toView({ ...g, milestones: list }, saved, await today(ctx, tx));
+  });
+}
+
+// ---------------------------------------------------------- challenges (F12)
+
+/** Start of the week (Monday) or month containing `d`. */
+function periodStart(d: string, period: "weekly" | "monthly") {
+  if (period === "monthly") return `${d.slice(0, 7)}-01`;
+  const dow = (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return addDays(d, -dow);
+}
+function nextPeriod(start: string, period: "weekly" | "monthly") {
+  if (period === "weekly") return addDays(start, 7);
+  const [y, m] = start.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+}
+
+export interface ChallengeView {
+  period: "weekly" | "monthly";
+  target: string;
+  startDate: string;
+  /** Consecutive finished periods (plus the current one once it is met) that reached the target. */
+  streak: number;
+  best: number;
+  current: { from: string; saved: string; met: boolean };
+  history: { from: string; saved: string; met: boolean }[];
+}
+
+/**
+ * Pure: streak from real allocations only. A missed period just breaks the
+ * streak; nothing is posted or invented (M18-F12).
+ */
+export function computeChallenge(c: { period: "weekly" | "monthly"; targetMinor: bigint; startDate: string }, allocations: { amountMinor: bigint; allocatedOn: string }[], today: string, currency: string): ChallengeView {
+  const periods: { from: string; savedMinor: bigint }[] = [];
+  for (let p = periodStart(c.startDate, c.period); p <= today; p = nextPeriod(p, c.period)) {
+    const end = nextPeriod(p, c.period);
+    const saved = allocations.filter((a) => a.allocatedOn >= p && a.allocatedOn < end && a.allocatedOn >= c.startDate).reduce((s, a) => s + a.amountMinor, 0n);
+    periods.push({ from: p, savedMinor: saved });
+  }
+  const met = (x: { savedMinor: bigint }) => x.savedMinor >= c.targetMinor;
+  const cur = periods.at(-1)!;
+  const finished = periods.slice(0, -1);
+  let streak = 0;
+  for (let i = finished.length - 1; i >= 0 && met(finished[i]); i--) streak++;
+  if (met(cur)) streak++;
+  let best = 0;
+  let run = 0;
+  for (const x of periods) {
+    run = met(x) ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  const view = (x: { from: string; savedMinor: bigint }) => ({ from: x.from, saved: dec(x.savedMinor, currency), met: met(x) });
+  return { period: c.period, target: dec(c.targetMinor, currency), startDate: c.startDate, streak, best, current: view(cur), history: periods.slice(-8).map(view) };
+}
+
+export async function goalChallenge(ctx: WorkspaceContext, goalId: string): Promise<ChallengeView | null> {
+  assertPermission(ctx, "budgets:read");
+  const db = getDb();
+  const [c] = await db.select().from(goalChallenges).where(and(eq(goalChallenges.goalId, goalId), eq(goalChallenges.tenantId, ctx.tenantId)));
+  if (!c) return null;
+  const [g] = await db.select({ currency: goals.currency }).from(goals).where(eq(goals.id, goalId));
+  const allocs = await db.select({ amountMinor: goalAllocations.amountMinor, allocatedOn: goalAllocations.allocatedOn }).from(goalAllocations).where(eq(goalAllocations.goalId, goalId));
+  return computeChallenge(c, allocs, await today(ctx, db), g.currency);
+}
+
+export async function setChallenge(ctx: WorkspaceContext, goalId: string, input: { period: "weekly" | "monthly"; amount: string; startDate?: string | null } | null, request?: RequestMeta) {
+  assertPermission(ctx, "budgets:write");
+  await getDb().transaction(async (tx) => {
+    const g = await lockGoal(tx, ctx, goalId);
+    if (!input) {
+      await tx.delete(goalChallenges).where(eq(goalChallenges.goalId, goalId));
+    } else {
+      const targetMinor = parseAmountMinor(input.amount, g.currency as CurrencyCode, "amount");
+      const startDate = input.startDate || (await today(ctx, tx));
+      await tx
+        .insert(goalChallenges)
+        .values({ tenantId: ctx.tenantId, goalId, period: input.period, targetMinor, startDate })
+        .onConflictDoUpdate({ target: goalChallenges.goalId, set: { period: input.period, targetMinor, startDate } });
+    }
+    await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: input ? "goal.challenge_set" : "goal.challenge_removed", entityType: "goal", entityId: goalId, after: input ?? undefined, request });
+  });
+  return goalChallenge(ctx, goalId);
 }

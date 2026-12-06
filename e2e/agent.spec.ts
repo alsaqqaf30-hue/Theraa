@@ -204,6 +204,29 @@ test("cards: limit 10000 with 3000 owed shows 7000 available; a statement and a 
   await page.screenshot({ path: `${SHOTS}/m17-01-cards-ar.png`, fullPage: true });
 });
 
+test("goals extras: milestones and a challenge on a goal; a jamiya contribution is not an expense", async () => {
+  await page.goto(`/app/w/${ws}/goals`);
+  const extras = page.getByTestId("goal-extras").first();
+  await extras.locator("summary").click();
+  await extras.getByTestId("goal-milestones").fill("25, 50");
+  await extras.getByTestId("goal-milestones-save").click();
+  await expect(extras).toContainText("25%");
+  await extras.getByTestId("goal-challenge-amount").fill("100");
+  await extras.getByTestId("goal-challenge-save").click();
+  await expect(extras.getByTestId("goal-streak")).toBeVisible();
+  await page.getByTestId("jamiya-name").fill("جمعية الأصدقاء");
+  await page.getByTestId("jamiya-members").fill("4");
+  await page.getByTestId("jamiya-amount").fill("100");
+  await page.getByTestId("jamiya-turn").fill("2");
+  await page.getByTestId("jamiya-create").click();
+  const j = page.getByTestId("jamiya-card").first();
+  await expect(j.getByTestId("jamiya-remaining")).toHaveText("400.00");
+  await j.getByTestId("jamiya-pay").click();
+  await expect(j.getByTestId("jamiya-claim")).toHaveText("100.00");
+  await expect(j.getByTestId("jamiya-remaining")).toHaveText("300.00");
+  await page.screenshot({ path: `${SHOTS}/m18-02-goals-extras-ar.png`, fullPage: true });
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

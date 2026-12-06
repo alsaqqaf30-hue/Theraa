@@ -40,7 +40,17 @@ export interface NotificationPrefsInput {
   summaryHour?: number;
   billReminders?: boolean;
   billDaysBefore?: number;
+  /** Quiet hours (0–23, workspace time); both or neither. */
+  quietStart?: number | null;
+  quietEnd?: number | null;
 }
+
+/** True when `hour` falls in [start, end), wrapping midnight (22→7 covers 22:00–06:59). */
+export function inQuietHours(hour: number, start: number | null | undefined, end: number | null | undefined) {
+  if (start == null || end == null || start === end) return false;
+  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+}
+const hourIn = (tz: string, now: Date) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now));
 
 export async function getNotificationPrefs(userId: string) {
   const [p] = await getDb().select().from(notificationPrefs).where(eq(notificationPrefs.userId, userId));
@@ -53,6 +63,8 @@ export async function getNotificationPrefs(userId: string) {
     summaryHour: p?.summaryHour ?? 9,
     billReminders: p?.billReminders ?? false,
     billDaysBefore: p?.billDaysBefore ?? 1,
+    quietStart: p?.quietStart ?? null,
+    quietEnd: p?.quietEnd ?? null,
   };
 }
 
@@ -60,6 +72,9 @@ export async function saveNotificationPrefs(userId: string, input: NotificationP
   if (input.tenantId) {
     const ctx = await resolveWorkspaceAccess(userId, input.tenantId);
     if (!ctx || !ctx.permissions.has("budgets:read") || !ctx.permissions.has("reports:read")) throw notFound("Workspace not found");
+  }
+  if ((input.quietStart == null) !== (input.quietEnd == null) || (input.quietStart != null && input.quietStart === input.quietEnd)) {
+    throw validationFailed([{ path: ["quietEnd"], message: "Set both quiet-hours start and end, and make them different", code: "invalid" }]);
   }
   if ((input.budgetAlerts || input.billReminders || input.summaryFrequency !== "off") && !input.tenantId) {
     throw validationFailed([{ path: ["tenantId"], message: "Choose the workspace", code: "required" }]);
@@ -73,6 +88,8 @@ export async function saveNotificationPrefs(userId: string, input: NotificationP
     summaryHour: input.summaryHour ?? 9,
     billReminders: input.billReminders ?? false,
     billDaysBefore: input.billDaysBefore ?? 1,
+    quietStart: input.quietStart ?? null,
+    quietEnd: input.quietEnd ?? null,
     updatedAt: new Date(),
   };
   await getDb().insert(notificationPrefs).values({ userId, ...values }).onConflictDoUpdate({ target: notificationPrefs.userId, set: values });
@@ -84,6 +101,14 @@ const fmt = (minor: bigint, currency: string) => (isCurrencyCode(currency) ? Mon
 /** One-off event notification (e.g. goal completed) on the user's chosen channel; idempotent per key. */
 export async function notifyOnce(userId: string, kind: string, dedupeKey: string, msg: { title: string; text: string; url: string }) {
   const prefs = await getNotificationPrefs(userId);
+  if (prefs.quietStart != null && prefs.tenantId) {
+    const ctx = await resolveWorkspaceAccess(userId, prefs.tenantId);
+    if (ctx && inQuietHours(hourIn((await workspaceMoneySettings(ctx)).timezone, new Date()), prefs.quietStart, prefs.quietEnd)) {
+      // Not sent during quiet hours; logged so the user can see it in the app.
+      await getDb().insert(notificationLog).values({ userId, kind, dedupeKey, channel: prefs.channel, status: "skipped", detail: "quiet_hours" }).onConflictDoNothing();
+      return null;
+    }
+  }
   return deliver(userId, prefs.channel, kind, dedupeKey, { title: msg.title, pushBody: msg.text, waText: `ثراء: ${msg.text}`, url: msg.url });
 }
 
@@ -121,6 +146,8 @@ export async function runNotifications(now: Date = new Date()) {
     const channel = p.channel as NotifyChannel;
     const { timezone: tz } = await workspaceMoneySettings(ctx);
     const today = todayIn(tz, now);
+    // M13-F07: nothing is sent in quiet hours; nothing is claimed either, so the next tick after they end sends it.
+    if (inQuietHours(hourIn(tz, now), p.quietStart, p.quietEnd)) continue;
     if (p.budgetAlerts) {
       const month = today.slice(0, 7);
       for (const b of await listBudgets(ctx, month)) {
@@ -139,7 +166,7 @@ export async function runNotifications(now: Date = new Date()) {
     }
     const freq = p.summaryFrequency as SummaryFrequency;
     if (freq !== "off") {
-      const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now));
+      const hour = hourIn(tz, now);
       const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); // 1 = Monday
       const due = hour >= p.summaryHour && (freq === "daily" || (freq === "weekly" && dow === 1) || (freq === "monthly" && today.endsWith("-01")));
       if (due) {

@@ -183,6 +183,8 @@ export const notificationPrefsSchema = z
     summaryHour: z.number().int().min(6).max(22).optional(),
     billReminders: z.boolean().optional(),
     billDaysBefore: z.number().int().min(0).max(7).optional(),
+    quietStart: z.number().int().min(0).max(23).nullish(),
+    quietEnd: z.number().int().min(0).max(23).nullish(),
   })
   .strict();
 
@@ -220,6 +222,7 @@ export const goalSchema = z
     emergencyMonths: z.number().int().min(1).max(24).nullish(),
     essentialMonthly: decimal.nullish(),
     linkedAccountId: uuid.nullish(),
+    milestones: z.array(z.number().int().min(1).max(99)).max(5).nullish(),
   })
   .strict();
 export const goalMoveSchema = z
@@ -312,4 +315,29 @@ export const cardActionSchema = z.discriminatedUnion("action", [
   z
     .object({ action: z.literal("cashback"), amount: decimal, date, classification: z.enum(["income", "spending_reduction"]), categoryId: uuid.nullish(), note: z.string().max(200).nullish() })
     .strict(),
+]);
+
+// ------------------------------------------------ M18-F09/F11/F12
+
+export const goalPatchSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("archive") }).strict(),
+  z.object({ action: z.literal("unarchive") }).strict(),
+  z.object({ action: z.literal("milestones"), milestones: z.array(z.number().int().min(1).max(99)).max(5) }).strict(),
+  z.object({ action: z.literal("challenge"), period: z.enum(["weekly", "monthly"]), amount: decimal, startDate: date.nullish() }).strict(),
+  z.object({ action: z.literal("challenge_off") }).strict(),
+]);
+export const savingsGroupSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    members: z.number().int().min(2).max(60),
+    contribution: decimal,
+    currency: z.string().length(3),
+    startDate: date,
+    myTurn: z.number().int().min(1).max(60),
+    cashAccountId: uuid,
+  })
+  .strict();
+export const savingsGroupActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("contribute"), round: z.number().int().min(1).max(60), date }).strict(),
+  z.object({ action: z.literal("payout"), date }).strict(),
 ]);

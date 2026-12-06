@@ -72,11 +72,17 @@ savings account (kind `transfer`, excluded from spending). Tables `goals`, `goal
 | M18-F06 calculator | BUILT + TESTED | Monthly and weekly amount needed by the date, no assumed return (6000 over 6 months = 1000) |
 | M18-F07 multiple goals per account | BUILT + TESTED | Warning when goals linked to one account claim more than its balance (warn, not block) |
 | M18-F08 priority / auto-funding | BUILT + TESTED | «توزيع مبلغ على الأهداف»: suggestion by priority then nearest date; nothing saved until «اعتماد» |
-| M18-F09 milestones / completion | PARTIAL | Crossing 100% completes the goal and notifies **once** (also after dipping below and crossing again); archive. **Configurable milestones (e.g. 50%) not built.** |
+| M18-F09 milestones / completion | BUILT + TESTED | Up to 5 milestones per goal (e.g. 25, 50, 75%), each notified once; crossing 100% completes the goal and notifies once (also after dipping below and crossing again); archive |
 | M18-F10 scenario | BUILT + TESTED | «ماذا لو؟»: monthly amount → projected date; API also compares new amount/date; live goal unchanged |
-| M18-F11 جمعية, M18-F12 challenges | NOT BUILT | |
+| M18-F11 جمعية | BUILT + TESTED | Members × monthly amount, your turn, expected receipt and remaining payments. Each payment moves cash into a claim account (not an expense); your payout comes out of it (not income); after your turn the balance is negative (what you still owe); 0 at the end. Each round and the payout are recorded once (409 again) |
+| M18-F12 challenges | BUILT + TESTED | Weekly or monthly target on a goal; streak and best streak from real contributions; a missed period only breaks the streak, nothing is posted |
 
-Tests: `tests/integration/goals.test.ts` (10), E2E goals in `e2e/agent.spec.ts`.
+Quiet hours (M13-F07, BUILT + TESTED): in «التذكيرات» settings, a from/to range in workspace time (may cross midnight).
+Scheduled reminders are held during quiet hours and sent on the chosen channel at the first run after they end;
+one-off event notices (goal milestones) that happen during quiet hours are logged as skipped, not sent.
+
+Tests: `tests/integration/goals.test.ts` (10), `tests/integration/goals-extra.test.ts` (10), E2E goals in `e2e/agent.spec.ts`
+(migration 0018: quiet hours, milestones, `goal_challenges`, `savings_groups`, `savings_group_events`).
 
 ## 2d. Debts and loans (M15, added 2026-12-06)
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ApiClientError, api } from "@/lib/api-client";
 import type { P5 } from "./CaptureUI";
 
@@ -96,7 +96,7 @@ export function GoalForm({ t, workspaceId, baseCurrency, accounts, canSuggest }:
   );
 }
 
-export function GoalCard({ t, workspaceId, goal, accounts, canManage, today }: { t: P5; workspaceId: string; goal: Goal; accounts: Account[]; canManage: boolean; today: string }) {
+export function GoalCard({ t, workspaceId, goal, accounts, canManage, today, children }: { t: P5; workspaceId: string; goal: Goal; accounts: Account[]; canManage: boolean; today: string; children?: ReactNode }) {
   const router = useRouter();
   const g = t.goals;
   const [mode, setMode] = useState<"none" | "contribute" | "withdraw" | "scenario">("none");
@@ -161,6 +161,7 @@ export function GoalCard({ t, workspaceId, goal, accounts, canManage, today }: {
         </form>
       )}
       {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+      {children}
     </li>
   );
 }

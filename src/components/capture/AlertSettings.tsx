@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ApiClientError, api } from "@/lib/api-client";
 import type { P5 } from "./CaptureUI";
 
-type Prefs = { tenantId: string | null; budgetAlerts: boolean; summaryFrequency: "off" | "daily" | "weekly" | "monthly"; channel: "push" | "whatsapp"; budgetThreshold: number; summaryHour: number; billReminders: boolean; billDaysBefore: number };
+type Prefs = { tenantId: string | null; budgetAlerts: boolean; summaryFrequency: "off" | "daily" | "weekly" | "monthly"; channel: "push" | "whatsapp"; budgetThreshold: number; summaryHour: number; billReminders: boolean; billDaysBefore: number; quietStart: number | null; quietEnd: number | null };
 type LogRow = { id: string; kind: string; channel: string; status: string; detail: string | null; createdAt: string };
 
 /** Opt-in budget threshold alerts and periodic summaries (M11-F15 / M11-F17). */
@@ -83,6 +83,22 @@ export function AlertSettings({ t, initial, workspaces, log }: { t: P5; initial:
               {Array.from({ length: 17 }, (_, i) => i + 6).map((h) => <option key={h} value={h}>{`${String(h).padStart(2, "0")}:00`}</option>)}
             </select>
           </label>
+        )}
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={p.quietStart != null} onChange={(e) => set(e.target.checked ? { quietStart: 22, quietEnd: 7 } : { quietStart: null, quietEnd: null })} data-testid="alert-quiet" />
+          <span>{a.quiet}</span>
+        </label>
+        {p.quietStart != null && (
+          <div className="flex flex-wrap items-center gap-2 ps-6">
+            <span>{a.quietFrom}</span>
+            <select className="input" value={p.quietStart} onChange={(e) => set({ quietStart: Number(e.target.value) })} data-testid="alert-quiet-start">
+              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${String(h).padStart(2, "0")}:00`}</option>)}
+            </select>
+            <span>{a.quietTo}</span>
+            <select className="input" value={p.quietEnd ?? 7} onChange={(e) => set({ quietEnd: Number(e.target.value) })} data-testid="alert-quiet-end">
+              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${String(h).padStart(2, "0")}:00`}</option>)}
+            </select>
+          </div>
         )}
         <fieldset className="space-y-1">
           <legend className="font-medium">{a.channel}</legend>
