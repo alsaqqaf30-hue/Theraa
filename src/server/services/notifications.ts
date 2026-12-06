@@ -7,6 +7,7 @@ import { getDb } from "../db/client";
 import { notificationLog, notificationPrefs, whatsappIdentities } from "../db/schema";
 import { notFound, validationFailed } from "../errors";
 import { listBudgets } from "./budgets";
+import { upcomingOccurrences } from "./commitments";
 import { periodSummary, workspaceMoneySettings } from "./ledger";
 import { sendPush } from "./push";
 import { sendWhatsApp } from "./whatsapp";
@@ -26,23 +27,51 @@ import { sendWhatsApp } from "./whatsapp";
 
 export type SummaryFrequency = "off" | "daily" | "weekly" | "monthly";
 export type NotifyChannel = "push" | "whatsapp";
-export const THRESHOLDS = [80, 100] as const;
-const SUMMARY_HOUR = 9; // 09:00 in the workspace timezone
+
+export interface NotificationPrefsInput {
+  tenantId: string | null;
+  budgetAlerts: boolean;
+  summaryFrequency: SummaryFrequency;
+  channel: NotifyChannel;
+  budgetThreshold?: number;
+  summaryHour?: number;
+  billReminders?: boolean;
+  billDaysBefore?: number;
+}
 
 export async function getNotificationPrefs(userId: string) {
   const [p] = await getDb().select().from(notificationPrefs).where(eq(notificationPrefs.userId, userId));
-  return { tenantId: p?.tenantId ?? null, budgetAlerts: p?.budgetAlerts ?? false, summaryFrequency: (p?.summaryFrequency ?? "off") as SummaryFrequency, channel: (p?.channel ?? "push") as NotifyChannel };
+  return {
+    tenantId: p?.tenantId ?? null,
+    budgetAlerts: p?.budgetAlerts ?? false,
+    summaryFrequency: (p?.summaryFrequency ?? "off") as SummaryFrequency,
+    channel: (p?.channel ?? "push") as NotifyChannel,
+    budgetThreshold: p?.budgetThreshold ?? 80,
+    summaryHour: p?.summaryHour ?? 9,
+    billReminders: p?.billReminders ?? false,
+    billDaysBefore: p?.billDaysBefore ?? 1,
+  };
 }
 
-export async function saveNotificationPrefs(userId: string, input: { tenantId: string | null; budgetAlerts: boolean; summaryFrequency: SummaryFrequency; channel: NotifyChannel }) {
+export async function saveNotificationPrefs(userId: string, input: NotificationPrefsInput) {
   if (input.tenantId) {
     const ctx = await resolveWorkspaceAccess(userId, input.tenantId);
     if (!ctx || !ctx.permissions.has("budgets:read") || !ctx.permissions.has("reports:read")) throw notFound("Workspace not found");
   }
-  if ((input.budgetAlerts || input.summaryFrequency !== "off") && !input.tenantId) {
+  if ((input.budgetAlerts || input.billReminders || input.summaryFrequency !== "off") && !input.tenantId) {
     throw validationFailed([{ path: ["tenantId"], message: "Choose the workspace", code: "required" }]);
   }
-  const values = { tenantId: input.tenantId, budgetAlerts: input.budgetAlerts, summaryFrequency: input.summaryFrequency, channel: input.channel, updatedAt: new Date() };
+  const values = {
+    tenantId: input.tenantId,
+    budgetAlerts: input.budgetAlerts,
+    summaryFrequency: input.summaryFrequency,
+    channel: input.channel,
+    budgetThreshold: input.budgetThreshold ?? 80,
+    summaryHour: input.summaryHour ?? 9,
+    billReminders: input.billReminders ?? false,
+    billDaysBefore: input.billDaysBefore ?? 1,
+    updatedAt: new Date(),
+  };
   await getDb().insert(notificationPrefs).values({ userId, ...values }).onConflictDoUpdate({ target: notificationPrefs.userId, set: values });
   return getNotificationPrefs(userId);
 }
@@ -86,10 +115,10 @@ export async function runNotifications(now: Date = new Date()) {
     if (p.budgetAlerts) {
       const month = today.slice(0, 7);
       for (const b of await listBudgets(ctx, month)) {
-        const crossed = THRESHOLDS.filter((t) => b.percentUsed >= t).at(-1);
+        const crossed = [p.budgetThreshold, 100].filter((t) => b.percentUsed >= t).at(-1);
         if (!crossed) continue;
         const name = b.categoryNameAr;
-        const r = await deliver(p.userId, channel, "budget_alert", `budget:${b.id}:${month}:${crossed}`, {
+        const r = await deliver(p.userId, channel, "budget_alert", `budget:${p.userId}:${b.id}:${month}:${crossed}`, {
           title: "تنبيه ميزانية",
           pushBody: crossed >= 100 ? `تجاوزت ميزانية ${name} لهذا الشهر.` : `وصلت ميزانية ${name} إلى ${crossed}٪ هذا الشهر.`,
           waText: `تنبيه ثراء: ميزانية ${name} ${crossed >= 100 ? "تجاوزت الحد" : `وصلت ${crossed}٪`} لهذا الشهر. التفاصيل في التطبيق.`,
@@ -103,7 +132,7 @@ export async function runNotifications(now: Date = new Date()) {
     if (freq !== "off") {
       const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" }).format(now));
       const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); // 1 = Monday
-      const due = hour >= SUMMARY_HOUR && (freq === "daily" || (freq === "weekly" && dow === 1) || (freq === "monthly" && today.endsWith("-01")));
+      const due = hour >= p.summaryHour && (freq === "daily" || (freq === "weekly" && dow === 1) || (freq === "monthly" && today.endsWith("-01")));
       if (due) {
         const to = addDays(today, -1);
         const from = freq === "daily" ? to : freq === "weekly" ? addDays(today, -7) : `${to.slice(0, 7)}-01`;
@@ -116,6 +145,23 @@ export async function runNotifications(now: Date = new Date()) {
           waText: `ملخص ثراء لـ${label} جاهز في التطبيق.`,
           waFiguresText: `ملخص ثراء (${label}، ${from} إلى ${to}، قيود مرحّلة فقط): المصروفات ${fmt(s.expenseMinor, s.currency)}، الدخل ${fmt(s.incomeMinor, s.currency)}${top ? `. الأعلى: ${top}` : ""}.`,
           url: `/app/w/${ctx.tenantId}/reports`,
+        });
+        if (r) out.push(r);
+      }
+    }
+    if (p.billReminders) {
+      // Only planned occurrences: a paid, drafted or skipped bill is never reminded (M11-F16).
+      const { items } = await upcomingOccurrences(ctx, Math.max(1, p.billDaysBefore));
+      const horizon = addDays(today, p.billDaysBefore);
+      for (const o of items) {
+        if (o.kind !== "expense" || o.state !== "planned" || o.dueDate < today || o.dueDate > horizon) continue;
+        const when = o.dueDate === today ? "اليوم" : o.dueDate === addDays(today, 1) ? "غدًا" : o.dueDate;
+        const r = await deliver(p.userId, channel, "bill_reminder", `bill:${p.userId}:${o.commitmentId}:${o.dueDate}`, {
+          title: "تذكير دفعة",
+          pushBody: `${o.name} مستحق ${when}.`,
+          waText: `تذكير ثراء: ${o.name} مستحق ${when}. التفاصيل في التطبيق.`,
+          waFiguresText: `تذكير ثراء: ${o.name} مستحق ${when} بمبلغ ${o.amount} ${o.currency}.`,
+          url: `/app/w/${ctx.tenantId}/commitments`,
         });
         if (r) out.push(r);
       }

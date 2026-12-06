@@ -2,6 +2,9 @@ import "server-only";
 import { addDays, norm, todayIn } from "@/lib/capture/parse";
 import { Money, isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import { assertPermission, type WorkspaceContext } from "../authz/workspace-access";
+import { and, eq } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { recurringDismissals } from "../db/schema";
 import { listCommitments } from "./commitments";
 import { workspaceMoneySettings } from "./ledger";
 import { searchTransactions, type TxnListRow } from "./ledger-ops";
@@ -85,5 +88,19 @@ export async function detectRecurring(ctx: WorkspaceContext): Promise<RecurringC
     if (page >= r.pages) break;
   }
   const names = ctx.permissions.has("budgets:read") ? (await listCommitments(ctx)).items.filter((c) => c.status !== "cancelled").map((c) => c.name) : [];
-  return detectFromRows(rows, names);
+  const dismissed = new Set((await getDb().select({ key: recurringDismissals.key }).from(recurringDismissals).where(eq(recurringDismissals.tenantId, ctx.tenantId))).map((d) => d.key));
+  return detectFromRows(rows, names).filter((c) => !dismissed.has(c.key));
+}
+
+/** M14-F04: decline a suggestion. Changes no transaction; only hides the suggestion for this workspace. */
+export async function dismissRecurring(ctx: WorkspaceContext, key: string) {
+  assertPermission(ctx, "budgets:write");
+  await getDb().insert(recurringDismissals).values({ tenantId: ctx.tenantId, key, dismissedBy: ctx.userId }).onConflictDoNothing();
+  return { dismissed: true };
+}
+
+export async function undismissRecurring(ctx: WorkspaceContext, key: string) {
+  assertPermission(ctx, "budgets:write");
+  await getDb().delete(recurringDismissals).where(and(eq(recurringDismissals.tenantId, ctx.tenantId), eq(recurringDismissals.key, key)));
+  return { dismissed: false };
 }

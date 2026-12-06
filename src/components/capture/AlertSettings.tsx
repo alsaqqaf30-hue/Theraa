@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ApiClientError, api } from "@/lib/api-client";
 import type { P5 } from "./CaptureUI";
 
-type Prefs = { tenantId: string | null; budgetAlerts: boolean; summaryFrequency: "off" | "daily" | "weekly" | "monthly"; channel: "push" | "whatsapp" };
+type Prefs = { tenantId: string | null; budgetAlerts: boolean; summaryFrequency: "off" | "daily" | "weekly" | "monthly"; channel: "push" | "whatsapp"; budgetThreshold: number; summaryHour: number; billReminders: boolean; billDaysBefore: number };
 type LogRow = { id: string; kind: string; channel: string; status: string; detail: string | null; createdAt: string };
 
 /** Opt-in budget threshold alerts and periodic summaries (M11-F15 / M11-F17). */
@@ -50,12 +50,40 @@ export function AlertSettings({ t, initial, workspaces, log }: { t: P5; initial:
           <input type="checkbox" className="mt-1" checked={p.budgetAlerts} onChange={(e) => set({ budgetAlerts: e.target.checked })} data-testid="alert-budget" />
           <span>{a.budgetAlerts}</span>
         </label>
+        {p.budgetAlerts && (
+          <label className="block space-y-1 ps-6">
+            <span>{a.threshold}</span>
+            <select className="input" value={p.budgetThreshold} onChange={(e) => set({ budgetThreshold: Number(e.target.value) })} data-testid="alert-threshold">
+              {[50, 60, 70, 75, 80, 90, 95].map((n) => <option key={n} value={n}>{n}%</option>)}
+            </select>
+          </label>
+        )}
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={p.billReminders} onChange={(e) => set({ billReminders: e.target.checked })} data-testid="alert-bills" />
+          <span>{a.bills}</span>
+        </label>
+        {p.billReminders && (
+          <label className="block space-y-1 ps-6">
+            <span>{a.billDays}</span>
+            <select className="input" value={p.billDaysBefore} onChange={(e) => set({ billDaysBefore: Number(e.target.value) })} data-testid="alert-bill-days">
+              {[0, 1, 2, 3, 5, 7].map((n) => <option key={n} value={n}>{a.daysBefore[String(n) as keyof typeof a.daysBefore]}</option>)}
+            </select>
+          </label>
+        )}
         <label className="block space-y-1">
           <span className="font-medium">{a.summary}</span>
           <select className="input" value={p.summaryFrequency} onChange={(e) => set({ summaryFrequency: e.target.value as Prefs["summaryFrequency"] })} data-testid="alert-summary">
             {(["off", "daily", "weekly", "monthly"] as const).map((f) => <option key={f} value={f}>{a.freq[f]}</option>)}
           </select>
         </label>
+        {p.summaryFrequency !== "off" && (
+          <label className="block space-y-1 ps-6">
+            <span>{a.hour}</span>
+            <select className="input" value={p.summaryHour} onChange={(e) => set({ summaryHour: Number(e.target.value) })} data-testid="alert-hour">
+              {Array.from({ length: 17 }, (_, i) => i + 6).map((h) => <option key={h} value={h}>{`${String(h).padStart(2, "0")}:00`}</option>)}
+            </select>
+          </label>
+        )}
         <fieldset className="space-y-1">
           <legend className="font-medium">{a.channel}</legend>
           {(["push", "whatsapp"] as const).map((c) => (
@@ -92,6 +120,7 @@ type Candidate = { key: string; description: string; categoryId: string | null; 
 
 /** One-click "add as commitment" for detected recurring payments (uses the normal commitments API). */
 export function RecurringSuggestions({ t, workspaceId, items, canAdd }: { t: P5; workspaceId: string; items: Candidate[]; canAdd: boolean }) {
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const router = useRouter();
   const r = t.recurring;
   const [done, setDone] = useState<Record<string, boolean>>({});
@@ -103,7 +132,7 @@ export function RecurringSuggestions({ t, workspaceId, items, canAdd }: { t: P5;
       <p className="text-sm text-muted">{r.subtitle}</p>
       {items.length === 0 ? <p className="card p-4 text-sm text-muted" data-testid="recurring-empty">{r.none}</p> : (
         <ul className="card divide-y divide-border">
-          {items.map((c) => (
+          {items.filter((c) => !hidden[c.key]).map((c) => (
             <li key={c.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm" data-testid="recurring-row">
               <span className="min-w-0 flex-1">
                 <span className="font-medium">{c.description}</span>
@@ -134,6 +163,24 @@ export function RecurringSuggestions({ t, workspaceId, items, canAdd }: { t: P5;
                   {r.add}
                 </button>
               ))}
+              {canAdd && !done[c.key] && (
+                <button
+                  type="button"
+                  className="btn-ghost text-muted"
+                  data-testid="recurring-dismiss"
+                  onClick={async () => {
+                    setErr(null);
+                    try {
+                      await api(`/workspaces/${workspaceId}/recurring`, { method: "POST", body: { key: c.key } });
+                      setHidden({ ...hidden, [c.key]: true });
+                    } catch (e) {
+                      setErr(e instanceof ApiClientError ? e.message : t.drafts.failed);
+                    }
+                  }}
+                >
+                  {r.dismiss}
+                </button>
+              )}
             </li>
           ))}
         </ul>

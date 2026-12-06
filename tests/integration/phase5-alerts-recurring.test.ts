@@ -3,11 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PUT as prefsPut } from "@/app/api/v1/me/notifications/route";
 import { resolveWorkspaceAccess, type WorkspaceContext } from "@/server/authz/workspace-access";
 import { closeDb, getDb } from "@/server/db/client";
-import { categories, notificationLog, notificationPrefs } from "@/server/db/schema";
+import { categories, notificationLog, notificationPrefs, recurringDismissals, transactions } from "@/server/db/schema";
 import { addDays, todayIn } from "@/lib/capture/parse";
 import { createBudget } from "@/server/services/budgets";
 import { runNotifications, saveNotificationPrefs } from "@/server/services/notifications";
-import { detectFromRows, detectRecurring } from "@/server/services/recurring";
+import { createCommitment, skipOccurrence } from "@/server/services/commitments";
+import { detectFromRows, detectRecurring, dismissRecurring, undismissRecurring } from "@/server/services/recurring";
 import { createPersonalWorkspace } from "@/server/services/workspaces";
 import { callRoute } from "../helpers/api";
 import { postSyntheticExpense } from "../helpers/synthetic-ledger";
@@ -25,6 +26,7 @@ afterAll(async () => {
   const db = getDb();
   await db.delete(notificationLog).where(eq(notificationLog.userId, owner.id));
   await db.delete(notificationPrefs);
+  await db.delete(recurringDismissals).where(eq(recurringDismissals.tenantId, ws));
   await closeDb();
 });
 
@@ -145,5 +147,77 @@ describe("M10-F11 recurring payment detection", () => {
     expect(found[0]).toMatchObject({ frequency: "monthly", amount: "25.00", categoryId: subs });
     const strangerCtx = (await resolveWorkspaceAccess(stranger.id, strangerWs))!;
     expect(await detectRecurring(strangerCtx)).toEqual([]);
+  });
+});
+
+describe("configurable threshold and summary time", () => {
+  it("first alert at a chosen threshold (60%) instead of 80%", async () => {
+    const today = todayIn("Asia/Dubai");
+    const month = today.slice(0, 7);
+    const cat = (await getDb().insert(categories).values({ tenantId: ws, nameAr: "بقالة تجريبية", nameEn: "Synthetic groceries", kind: "expense" }).returning({ id: categories.id }))[0].id;
+    const b = await createBudget(ctx, { categoryId: cat, month, amount: "100" });
+    await saveNotificationPrefs(owner.id, { tenantId: ws, budgetAlerts: true, summaryFrequency: "off", channel: "push", budgetThreshold: 60 });
+    await postSyntheticExpense({ tenantId: ws, userId: owner.id, categoryId: cat, amountMinor: 6500n, date: `${month}-01` });
+    await runNotifications();
+    const rows = await getDb().select().from(notificationLog).where(like(notificationLog.dedupeKey, `budget:${owner.id}:${b.id}:%`));
+    expect(rows.map((r) => r.dedupeKey.split(":").at(-1))).toEqual(["60"]);
+  });
+
+  it("summary at a chosen hour (07:00) is sent at 07:00, not at 06:00", async () => {
+    const day = "2027-04-05"; // Monday
+    await saveNotificationPrefs(owner.id, { tenantId: ws, budgetAlerts: false, summaryFrequency: "weekly", channel: "push", summaryHour: 7 });
+    await runNotifications(dubaiAt(day, 6));
+    const key = `summary:${owner.id}:${ws}:weekly:2027-03-29`;
+    expect(await getDb().select().from(notificationLog).where(eq(notificationLog.dedupeKey, key))).toHaveLength(0);
+    await runNotifications(dubaiAt(day, 7));
+    expect(await getDb().select().from(notificationLog).where(eq(notificationLog.dedupeKey, key))).toHaveLength(1);
+  });
+
+  it("rejects out-of-range settings", async () => {
+    const put = (body: unknown) => callRoute(prefsPut, "/api/v1/me/notifications", { method: "PUT", cookie: owner.cookie, body });
+    const base = { tenantId: ws, budgetAlerts: true, summaryFrequency: "off", channel: "push" };
+    expect((await put({ ...base, budgetThreshold: 30 })).status).toBe(400);
+    expect((await put({ ...base, summaryHour: 3 })).status).toBe(400);
+    expect((await put({ ...base, billDaysBefore: 30 })).status).toBe(400);
+  });
+});
+
+describe("M11-F16 payment reminders for commitments", () => {
+  it("reminds once before a planned bill; a skipped bill and income are never reminded", async () => {
+    const today = todayIn("Asia/Dubai");
+    const tomorrow = addDays(today, 1);
+    const rent = await createCommitment(ctx, { kind: "expense", name: "إيجار تجريبي", amount: "2000", currency: "AED", frequency: "monthly", startDate: tomorrow });
+    const gym = await createCommitment(ctx, { kind: "expense", name: "نادي تجريبي", amount: "150", currency: "AED", frequency: "monthly", startDate: tomorrow });
+    const salary = await createCommitment(ctx, { kind: "income", name: "راتب تجريبي", amount: "9000", currency: "AED", frequency: "monthly", startDate: tomorrow });
+    await skipOccurrence(ctx, gym.id, tomorrow);
+    await saveNotificationPrefs(owner.id, { tenantId: ws, budgetAlerts: false, summaryFrequency: "off", channel: "push", billReminders: true, billDaysBefore: 1 });
+    await runNotifications();
+    await runNotifications();
+    const mine = await getDb().select().from(notificationLog).where(like(notificationLog.dedupeKey, `bill:${owner.id}:%`));
+    expect(mine.map((r) => r.dedupeKey)).toEqual([`bill:${owner.id}:${rent.id}:${tomorrow}`]);
+    expect(mine.some((r) => r.dedupeKey.includes(salary.id) || r.dedupeKey.includes(gym.id))).toBe(false);
+  });
+
+  it("bills further away than the chosen days are not reminded yet", async () => {
+    const later = addDays(todayIn("Asia/Dubai"), 5);
+    const c = await createCommitment(ctx, { kind: "expense", name: "تأمين تجريبي", amount: "500", currency: "AED", frequency: "yearly", startDate: later });
+    await runNotifications();
+    expect(await getDb().select().from(notificationLog).where(like(notificationLog.dedupeKey, `bill:${owner.id}:${c.id}:%`))).toHaveLength(0);
+  });
+});
+
+describe("M14-F04 declining a recurring suggestion", () => {
+  it("hides the suggestion without touching any transaction, and can be undone", async () => {
+    const count = async () => (await getDb().select({ id: transactions.id }).from(transactions).where(eq(transactions.tenantId, ws))).length;
+    const before = await detectRecurring(ctx);
+    const gym = before.find((c) => c.description === "Synthetic Gym")!;
+    expect(gym).toBeDefined();
+    const n = await count();
+    await dismissRecurring(ctx, gym.key);
+    await dismissRecurring(ctx, gym.key); // twice is harmless
+    expect((await detectRecurring(ctx)).map((c) => c.key)).not.toContain(gym.key);
+    expect(await count()).toBe(n);
+    await undismissRecurring(ctx, gym.key);
+    expect((await detectRecurring(ctx)).map((c) => c.key)).toContain(gym.key);
   });
 });

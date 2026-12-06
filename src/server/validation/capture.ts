@@ -167,5 +167,11 @@ export const notificationPrefsSchema = z
     budgetAlerts: z.boolean(),
     summaryFrequency: z.enum(["off", "daily", "weekly", "monthly"]),
     channel: z.enum(["push", "whatsapp"]),
+    budgetThreshold: z.number().int().min(50).max(95).optional(),
+    summaryHour: z.number().int().min(6).max(22).optional(),
+    billReminders: z.boolean().optional(),
+    billDaysBefore: z.number().int().min(0).max(7).optional(),
   })
   .strict();
+
+export const recurringDismissSchema = z.object({ key: z.string().min(1).max(400) }).strict();

@@ -105,11 +105,35 @@ export const notificationPrefs = pgTable("notification_prefs", {
   budgetAlerts: boolean("budget_alerts").notNull().default(false),
   summaryFrequency: text("summary_frequency").notNull().default("off"),
   channel: text("channel").notNull().default("push"),
+  /** First alert threshold in percent; a second alert always fires at 100%. */
+  budgetThreshold: integer("budget_threshold").notNull().default(80),
+  /** Local hour (workspace timezone) for summaries. */
+  summaryHour: integer("summary_hour").notNull().default(9),
+  /** M11-F16: remind before a planned commitment (bill/subscription) is due; a paid/drafted/skipped one is never reminded. */
+  billReminders: boolean("bill_reminders").notNull().default(false),
+  billDaysBefore: integer("bill_days_before").notNull().default(1),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 }, (t) => [
   check("notification_prefs_frequency", sql`${t.summaryFrequency} in ('off', 'daily', 'weekly', 'monthly')`),
   check("notification_prefs_channel", sql`${t.channel} in ('push', 'whatsapp')`),
+  check("notification_prefs_threshold", sql`${t.budgetThreshold} between 50 and 95`),
+  check("notification_prefs_hour", sql`${t.summaryHour} between 6 and 22`),
+  check("notification_prefs_bill_days", sql`${t.billDaysBefore} between 0 and 7`),
 ]);
+
+/** M14-F04: a recurring-payment suggestion the workspace declined. Declining changes no transaction. */
+export const recurringDismissals = pgTable(
+  "recurring_dismissals",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    dismissedBy: text("dismissed_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.key] })],
+);
 
 /** One row per alert/summary ever sent: the unique key makes every scheduler tick idempotent. No message text. */
 export const notificationLog = pgTable(

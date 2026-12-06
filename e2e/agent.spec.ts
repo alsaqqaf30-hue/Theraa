@@ -68,12 +68,19 @@ test("budget alerts and summaries: off by default, saved per user; recurring sec
   await expect(box.getByTestId("alert-budget")).not.toBeChecked();
   await expect(box.getByTestId("alert-summary")).toHaveValue("off");
   await box.getByTestId("alert-budget").check();
+  await box.getByTestId("alert-threshold").selectOption("70");
+  await box.getByTestId("alert-bills").check();
+  await box.getByTestId("alert-bill-days").selectOption("2");
   await box.getByTestId("alert-summary").selectOption("weekly");
+  await box.getByTestId("alert-hour").selectOption("8");
   await box.getByTestId("alert-save").click();
   await expect(box.getByTestId("alert-msg")).toHaveText("تم الحفظ");
   await page.reload();
   await expect(page.getByTestId("alert-budget")).toBeChecked();
   await expect(page.getByTestId("alert-summary")).toHaveValue("weekly");
+  await expect(page.getByTestId("alert-threshold")).toHaveValue("70");
+  await expect(page.getByTestId("alert-bill-days")).toHaveValue("2");
+  await expect(page.getByTestId("alert-hour")).toHaveValue("8");
   await page.screenshot({ path: `${SHOTS}/ai-04-alerts-settings-ar.png`, fullPage: true });
 
   await page.goto(`/app/w/${ws}/commitments`);
