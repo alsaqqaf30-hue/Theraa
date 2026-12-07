@@ -435,6 +435,36 @@ the Budgets page). Service `src/server/services/budgetplan.ts`; tables `category
 
 Tests: `tests/integration/budgetplan.test.ts` (12), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m12-01-budget-plan-ar.png`.
 
+## 2q. Statement import (M07, added 2026-12-07)
+
+Page `/app/w/{id}/import` (nav "استيراد كشف"): upload, column mapping, balance check, row review, post, history, rollback,
+and the Google Sheet migration wizard. Readers in `src/lib/import/` (csv.ts, xlsx.ts, normalize.ts; no new dependencies);
+service `src/server/services/statements.ts`; tables `statement_imports`, `statement_rows` (migration 0029). API
+`/api/v1/workspaces/{id}/statements` (GET history, POST upload ≤2 MB), `/{importId}` (GET), `/{importId}/mapping` (PUT),
+`/{importId}/rows/{rowId}` (PATCH), `/{importId}/bulk`, `/{importId}/commit`, `/{importId}/rollback`, `/sheet-migration` (POST,
+`dryRun` true/false). Posted rows use source type `import_file` and idempotency key `stmt:{rowId}`.
+
+| ID | Status | Notes |
+|---|---|---|
+| M07-F01 PDF upload | NOT BUILT | Needs a PDF text/table extractor and file storage (open decision D09); PDFs are refused with a clear message |
+| M07-F02 CSV | BUILT + TESTED | Semicolon CSV with `150,00` amounts separates columns correctly; delimiter , ; tab \| auto-detected; UTF-8 or Windows-1256 |
+| M07-F03 Excel | BUILT + TESTED | .xlsx read as data: a formula cell gives its cached value or its text, never evaluated; macros never read |
+| M07-F04 OCR | NOT BUILT | Needs an OCR provider + storage (D09) |
+| M07-F05 layout detection | BUILT + TESTED | Header row recognised from English/Arabic names; an unknown layout opens the mapping screen (status "needs mapping") |
+| M07-F06 column mapping | BUILT + TESTED | Date, value date, description, signed amount or debit + credit, balance, reference; debit → money out, credit → money in |
+| M07-F07 normalisation | BUILT + TESTED | Arabic digits (٢٥٫٥٠), (1.00), 1.00-, DR, currency marks; 03/04 asks for day/month vs month/day; original cells kept per row |
+| M07-F08 account | BUILT + TESTED | One active account of this workspace, checked at upload and again at commit; a foreign or unknown account is refused |
+| M07-F09 balances | BUILT + TESTED | Opening + rows vs closing (tolerance one minor unit); a 10 difference is explained and blocks "post and reconcile" |
+| M07-F10 multi-page rows | PARTIAL | CSV/XLSX: repeated header rows skipped, a wrapped merchant line joined to its row. Not for PDF pages (F01) |
+| M07-F11 review | BUILT + TESTED | Fix date/amount/category, approve/reject, bulk; rejected rows stay unposted, approved rows post once |
+| M07-F12 matching | BUILT + TESTED | Same account + date + amount as an entry from any channel, or a row posted by an earlier import → duplicate; re-importing the same file posts nothing |
+| M07-F13 history/rollback | BUILT + TESTED | History with status and counts; rollback voids the batch's posted rows; reconciled/void ones are listed as locked |
+| M07-F14 Google Sheet wizard | BUILT + TESTED | .xlsx export with Expenses / Income / Category Setup / Budget Targets: dry run (counts, category mapping, date issues, totals; saves nothing) then commit (creates categories, posts clean rows, keeps bad-date rows pending, sets targets); same workbook twice is refused. Reading a live Google Sheet directly is not built (needs Google sign-in) |
+
+Note: changing the mapping re-stages the rows, so row edits made before a mapping change are discarded.
+Tests: `tests/unit/statement-parse.test.ts` (6), `tests/integration/statements.test.ts` (12), E2E in `e2e/agent.spec.ts`;
+screenshot `docs/screenshots/m07-01-statement-import-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
@@ -451,7 +481,7 @@ Tests: `tests/integration/budgetplan.test.ts` (12), E2E in `e2e/agent.spec.ts`; 
 ## 4. Not done, by name
 
 - Phase 1: void **restore**; editing transfers/refunds (void and re-enter instead); refunds of income; transfer between two non-base currencies; merchant directory (M06-F13); attachments (M06-F15).
-- Phase 2: Excel import and statement OCR (unchanged: not built).
+- Phase 2: PDF statements, statement OCR and multi-page PDF extraction (M07-F01/F04, F10 for PDF) need a PDF/OCR provider and storage (D09). CSV/Excel import and the Google Sheet wizard are built (§2q).
 - Phase 3: daily/custom recurrence; reschedule one occurrence; recurring detection; trial/renewal alerts; auto-post; recurring analytics beyond annualised cost; commitments are not shown inside the budget screen.
 - Phase 4: ownership transfer with re-authentication; family shared workspace; per-account/category permission scoping; approval thresholds; real invitation email (needs D09); after signing in, the invite link must be opened again (no automatic return).
 - Phase 5 open decisions are unchanged (Meta WhatsApp account and paid sending, speech-to-text provider for WhatsApp voice notes, telephony provider).

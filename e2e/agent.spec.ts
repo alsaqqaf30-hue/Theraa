@@ -486,3 +486,34 @@ test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   await m.screenshot({ path: `${SHOTS}/ai-03-mobile-card-ar.png`, fullPage: true });
   await ctx.close();
 });
+
+test("statement import: CSV staged, balances agree, a rejected row stays unposted, approved rows post once, rollback", async () => {
+  const csv = [
+    "Date;Description;Debit;Credit;Balance",
+    "01/03/2026;Opening balance;;;2000.00",
+    "15/03/2026;CARREFOUR;150,00;;1850.00",
+    "16/03/2026;SALARY;;3000,00;4850.00",
+    "Date;Description;Debit;Credit;Balance",
+    "17/03/2026;NOON ORDER;99,50;;4750.50",
+    ";DUBAI AE;;;",
+  ].join("\n");
+  await page.goto(`/app/w/${ws}/import`);
+  await expect(page.getByTestId("import-page")).toBeVisible();
+  await page.getByTestId("stmt-account").selectOption({ label: "بنك المطابقة · AED" });
+  await page.getByTestId("stmt-file").setInputFiles({ name: "march.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByTestId("stmt-upload-submit").click();
+  await expect(page.getByTestId("import-view")).toBeVisible();
+  await expect(page.getByTestId("import-status")).toHaveText("بانتظار المراجعة");
+  await expect(page.getByTestId("import-balance-state")).toHaveText("الافتتاحي + الحركات = الختامي");
+  await expect(page.getByTestId("import-row-6")).toContainText("NOON ORDER DUBAI AE");
+  await page.getByTestId("row-reject-6").click();
+  await expect(page.getByTestId("import-row-6")).toHaveAttribute("data-status", "rejected");
+  await page.getByTestId("import-commit").click();
+  await expect(page.getByTestId("import-status")).toHaveText("مُرحَّل");
+  await expect(page.getByTestId("import-row-3")).toHaveAttribute("data-status", "posted");
+  await expect(page.getByTestId("import-row-6")).toHaveAttribute("data-status", "rejected");
+  await page.screenshot({ path: `${SHOTS}/m07-01-statement-import-ar.png`, fullPage: true });
+  await page.getByTestId("import-rollback-reason").fill("اختبار");
+  await page.getByTestId("import-rollback-submit").click();
+  await expect(page.getByTestId("import-status")).toHaveText("تم التراجع");
+});

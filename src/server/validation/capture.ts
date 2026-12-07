@@ -577,3 +577,59 @@ export const monthOnlySchema = z.object({ month: monthStr }).strict();
 export const envelopePolicySchema = z.object({ categoryId: uuid, policy: z.enum(["reset", "carry", "refill"]), refill: z.string().trim().max(32).nullish() }).strict();
 export const templateSaveSchema = z.object({ name: z.string().trim().min(1).max(80), month: monthStr }).strict();
 export const templateApplySchema = z.object({ month: monthStr, workspaceId: uuid.nullish(), apply: z.boolean() }).strict();
+
+// ------------------------------------------------------------------ M07 statement import
+const col = z.number().int().min(0).max(200);
+export const statementUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(200),
+    contentBase64: z.string().min(1).max(2_900_000),
+    accountId: uuid,
+    delimiter: z.enum([",", ";", "\t", "|"]).nullish(),
+    encoding: z.enum(["auto", "utf-8", "windows-1256"]).optional(),
+    sheet: z.string().max(100).nullish(),
+  })
+  .strict();
+export const statementMappingSchema = z
+  .object({
+    mapping: z
+      .object({
+        headerRow: z.number().int().min(-1).max(5000),
+        date: col,
+        valueDate: col.nullish(),
+        description: col,
+        amount: col.nullish(),
+        debit: col.nullish(),
+        credit: col.nullish(),
+        balance: col.nullish(),
+        reference: col.nullish(),
+        positiveIs: z.enum(["in", "out"]).optional(),
+      })
+      .strict()
+      .nullish(),
+    dateFormat: z.enum(["YMD", "DMY", "MDY"]).nullish(),
+    openingBalance: z.string().trim().max(32).nullish(),
+    closingBalance: z.string().trim().max(32).nullish(),
+  })
+  .strict();
+export const statementRowSchema = z
+  .object({
+    occurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    description: z.string().max(300).nullish(),
+    amount: z.string().trim().min(1).max(32).optional(),
+    categoryId: uuid.nullish(),
+    status: z.enum(["approved", "rejected", "pending"]).optional(),
+  })
+  .strict();
+export const statementBulkSchema = z.object({ from: z.enum(["pending", "approved", "rejected", "duplicate"]), to: z.enum(["approved", "rejected"]) }).strict();
+export const statementCommitSchema = z.object({ reconcile: z.boolean().optional() }).strict();
+export const statementRollbackSchema = z.object({ reason: z.string().trim().min(1).max(200) }).strict();
+export const sheetMigrationSchema = z
+  .object({
+    dryRun: z.boolean(),
+    fileName: z.string().trim().min(1).max(200),
+    contentBase64: z.string().min(1).max(2_900_000),
+    accountId: uuid.nullish(),
+    dateFormat: z.enum(["YMD", "DMY", "MDY"]).nullish(),
+  })
+  .strict();

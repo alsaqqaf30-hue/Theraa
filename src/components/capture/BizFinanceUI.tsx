@@ -14,6 +14,16 @@ export interface Field {
   initial?: string;
   /** Sent as null when empty. */
   nullable?: boolean;
+  /** Select whose values are sent as numbers. */
+  numeric?: boolean;
+}
+
+/** "a.b" field names build nested objects ({ a: { b } }). */
+function put(body: Record<string, unknown>, name: string, value: unknown) {
+  const parts = name.split(".");
+  let o = body;
+  for (const k of parts.slice(0, -1)) o = (o[k] ??= {}) as Record<string, unknown>;
+  o[parts[parts.length - 1]] = value;
 }
 
 const errText = (t: P5, err: unknown) => (err instanceof ApiClientError ? `${t.drafts.failed} (${err.message})` : t.drafts.failed);
@@ -37,10 +47,10 @@ export function JsonForm({ t, path, method = "POST", fields, fixed, submit, test
           const body: Record<string, unknown> = { ...fixed };
           for (const f of fields) {
             const x = v[f.name];
-            if (x === "" && f.nullable) body[f.name] = null;
-            else if (f.type === "bool") body[f.name] = x === "1";
+            if (x === "" && f.nullable) put(body, f.name, null);
+            else if (f.type === "bool") put(body, f.name, x === "1");
             else if (x === "") continue;
-            else body[f.name] = f.type === "int" ? Number(x) : x;
+            else put(body, f.name, f.type === "int" || f.numeric ? Number(x) : x);
           }
           await api(path, { method, body });
           setV(init);

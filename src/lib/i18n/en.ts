@@ -88,6 +88,7 @@ export const en: Dictionary = {
     assets: "Assets & investments",
     forecast: "Forecast",
     bizFinance: "Business finance",
+    importStatement: "Import statement",
     personalFinance: "Personal finance",
     installments: "Installments",
     loans: "Loans",

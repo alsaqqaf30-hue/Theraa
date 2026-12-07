@@ -112,7 +112,7 @@ export interface PostInput {
   description: string | null;
   amountMinor: bigint;
   currency: string;
-  sourceType: "manual" | "opening_balance" | "whatsapp";
+  sourceType: "manual" | "opening_balance" | "whatsapp" | "import_file";
   sourceMeta: Record<string, unknown>;
   idempotencyKey: string;
   lines: LineInput[];
