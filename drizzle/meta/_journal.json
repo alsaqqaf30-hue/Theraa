@@ -239,6 +239,20 @@
       "when": 1796500030000,
       "tag": "0033_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796500031000,
+      "tag": "0034_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796500032000,
+      "tag": "0035_account_deletion",
+      "breakpoints": true
     }
   ]
 }

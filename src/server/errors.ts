@@ -10,6 +10,7 @@ export type ErrorCode =
   | "UNSUPPORTED_MEDIA_TYPE"
   | "CSRF_REJECTED"
   | "UNAVAILABLE"
+  | "REAUTH_REQUIRED"
   | "INTERNAL";
 
 export class AppError extends Error {

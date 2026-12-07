@@ -10,7 +10,9 @@ export const auditEvents = pgTable(
   "audit_events",
   {
     id: bigint("id", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
-    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "no action" }),
+    // Cascade only fires when a whole workspace is purged by the account deletion workflow (M25-F11);
+    // the append-only trigger allows that one case (migration 0035).
+    tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
     actorUserId: text("actor_user_id"),
     action: text("action").notNull(),
     entityType: text("entity_type").notNull(),

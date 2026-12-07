@@ -152,6 +152,10 @@ html[lang="ar"] body {
   @apply btn border border-border-strong bg-surface text-ink hover:bg-surface-2;
 }
 
+@utility btn-danger {
+  @apply btn bg-danger text-white hover:opacity-90;
+}
+
 @utility btn-ghost {
   @apply btn text-ink hover:bg-surface-2;
 }

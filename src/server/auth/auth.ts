@@ -3,9 +3,10 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { passkey } from "@better-auth/passkey";
+import { twoFactor } from "better-auth/plugins";
 import { recordAudit } from "../audit/audit";
 import { getDb } from "../db/client";
-import { authIdentities, authPasskeys, authSessions, authVerifications, userProfiles, users } from "../db/schema";
+import { authIdentities, authPasskeys, authSessions, authTwoFactors, authVerifications, userProfiles, users } from "../db/schema";
 import { BASE_PATH } from "@/lib/base-path";
 import { allowedOrigins, getEnv } from "../env";
 import { sendMail } from "../mail/mailer";
@@ -27,7 +28,7 @@ function createAuth() {
     telemetry: { enabled: false },
     database: drizzleAdapter(db, {
       provider: "pg",
-      schema: { users, authSessions, authIdentities, authVerifications, authPasskeys },
+      schema: { users, authSessions, authIdentities, authVerifications, authPasskeys, authTwoFactors },
     }),
     user: { modelName: "users" },
     session: {
@@ -81,6 +82,8 @@ function createAuth() {
         "/sign-up/email": { window: 60, max: 5 },
         "/request-password-reset": { window: 300, max: 3 },
         "/send-verification-email": { window: 300, max: 3 },
+        "/two-factor/verify-totp": { window: 60, max: 5 },
+        "/two-factor/verify-backup-code": { window: 60, max: 5 },
       },
     },
     advanced: {
@@ -123,6 +126,13 @@ function createAuth() {
     plugins: [
       // M25-F04: WebAuthn passkeys as an extra sign-in method; email + password remains the fallback.
       passkey({ rpID: new URL(env.BETTER_AUTH_URL).hostname, rpName: "THARAA | ثراء", origin: allowedOrigins(env), schema: { passkey: { modelName: "authPasskeys" } } }),
+      // M25-F03: authenticator-app codes after email + password; backup codes for a lost phone.
+      // A passkey sign-in is already two factors (device + biometric/PIN), so it is not asked again.
+      twoFactor({
+        issuer: "THARAA | ثراء",
+        schema: { twoFactor: { modelName: "authTwoFactors" } },
+        accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 15 * 60 },
+      }),
       nextCookies(),
     ],
   });
