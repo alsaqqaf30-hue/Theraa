@@ -28,7 +28,7 @@ export interface Actor {
 
 export interface WorkspaceSummary {
   id: string;
-  kind: "personal" | "business";
+  kind: "personal" | "business" | "household";
   displayName: string;
   baseCurrency: string;
   role: string;
@@ -36,7 +36,7 @@ export interface WorkspaceSummary {
 
 export interface WorkspaceDetail {
   id: string;
-  kind: "personal" | "business";
+  kind: "personal" | "business" | "household";
   displayName: string;
   baseCurrency: string;
   timezone: string;
@@ -57,7 +57,7 @@ export interface WorkspaceDetail {
 }
 
 /** Seeds the workspace's own chart of accounts and categories. */
-async function seedWorkspaceDefaults(tx: DbExecutor, tenantId: string, kind: "personal" | "business") {
+async function seedWorkspaceDefaults(tx: DbExecutor, tenantId: string, kind: "personal" | "business" | "household") {
   const ledger = ledgerTemplateFor(kind);
   const inserted = await tx
     .insert(ledgerAccounts)
@@ -212,6 +212,31 @@ export async function createBusinessWorkspace(actor: Actor, input: CreateBusines
       baseCurrency: tenant.baseCurrency,
       role: "owner",
     };
+  });
+}
+
+/**
+ * M24-F07 / M02-F09: a family (household) space. It is shared by invitation; what each member keeps
+ * private stays in their own personal space, which is never shared.
+ */
+export async function createHouseholdWorkspace(actor: Actor, input: { displayName: string; baseCurrency: string; timezone: string; fiscalYearStartMonth: number }): Promise<WorkspaceSummary> {
+  return getDb().transaction(async (tx) => {
+    const [tenant] = await tx
+      .insert(tenants)
+      .values({ kind: "household", displayName: input.displayName, baseCurrency: input.baseCurrency, timezone: input.timezone, fiscalYearStartMonth: input.fiscalYearStartMonth, createdByUserId: actor.userId })
+      .returning();
+    await tx.insert(memberships).values({ tenantId: tenant.id, userId: actor.userId, role: "owner" });
+    await seedWorkspaceDefaults(tx, tenant.id, "household");
+    await recordAudit(tx, {
+      tenantId: tenant.id,
+      actorUserId: actor.userId,
+      action: "workspace.created",
+      entityType: "tenant",
+      entityId: tenant.id,
+      after: { kind: "household", displayName: tenant.displayName, baseCurrency: tenant.baseCurrency },
+      request: actor.request,
+    });
+    return { id: tenant.id, kind: "household" as const, displayName: tenant.displayName, baseCurrency: tenant.baseCurrency, role: "owner" };
   });
 }
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CaptureComposer, DraftCard, ReminderBanner, VoidButton } from "@/components/capture/CaptureUI";
+import { BulkBar, DuplicateReview, TxnTags } from "@/components/capture/TagsUI";
 import { TransferForm, TxnActions } from "@/components/capture/TxnOps";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { todayIn } from "@/lib/capture/parse";
@@ -10,6 +11,7 @@ import { listDrafts } from "@/server/services/capture";
 import { workspaceMoneySettings } from "@/server/services/ledger";
 import { searchTransactions, TXN_SORTS } from "@/server/services/ledger-ops";
 import { openInAppReminder } from "@/server/services/reminders";
+import { findDuplicates } from "@/server/services/txn-meta";
 import { transactionQuerySchema } from "@/server/validation/capture";
 import { getPageWorkspace } from "../access";
 import { captureOptionsView } from "../capture-options";
@@ -31,12 +33,13 @@ export default async function TransactionsPage({ params, searchParams }: { param
   const filters = Object.fromEntries(Object.entries(sp).filter(([k, v]) => k !== "text" && v));
   const parsed = transactionQuerySchema.safeParse(filters);
   const query = parsed.success ? parsed.data : {};
-  const [options, drafts, result, reminder, settings] = await Promise.all([
+  const [options, drafts, result, reminder, settings, dups] = await Promise.all([
     captureOptionsView(ctx, locale),
     listDrafts(ctx),
     canRead ? searchTransactions(ctx, query) : Promise.resolve(null),
     openInAppReminder(ctx.userId),
     workspaceMoneySettings(ctx),
+    canRead ? findDuplicates(ctx) : Promise.resolve([]),
   ]);
   const today = todayIn(settings.timezone);
   const catLabel = (id: string | null) => options.categories.find((c) => c.id === id)?.label.replace(/^— /, "") ?? "—";
@@ -89,6 +92,24 @@ export default async function TransactionsPage({ params, searchParams }: { param
           </ul>
         )}
       </section>
+
+      <DuplicateReview
+        t={p5}
+        workspaceId={ctx.tenantId}
+        canWrite={canWrite}
+        groups={dups.map((g) => ({
+          key: g.key,
+          items: g.items.map((x) => ({
+            id: x.id,
+            date: x.date,
+            description: x.description,
+            amount: money(x.amountMinor, x.currency, locale),
+            account: x.accountName ?? "—",
+            category: (locale === "ar" ? x.categoryNamesAr : x.categoryNamesEn).join(" + ") || "—",
+            channel: p5.channels[(x.channel ?? "manual") as keyof typeof p5.channels] ?? x.channel ?? "",
+          })),
+        }))}
+      />
 
       {result && (
         <section className="space-y-3" aria-labelledby="txn-h">
@@ -151,6 +172,10 @@ export default async function TransactionsPage({ params, searchParams }: { param
               <input id="f-max" name="maxAmount" className="field-input tabular text-start" dir="ltr" inputMode="decimal" defaultValue={sp.maxAmount ?? ""} data-testid="filter-max" />
             </div>
             <div>
+              <label className="field-label" htmlFor="f-tag">{p5.tags.filter}</label>
+              <input id="f-tag" name="tag" className="field-input" defaultValue={sp.tag ?? ""} maxLength={31} data-testid="filter-tag" />
+            </div>
+            <div>
               <label className="field-label" htmlFor="f-sort">{ops.search.sort}</label>
               <select id="f-sort" name="sort" className="field-input appearance-auto" defaultValue={sp.sort ?? "date_desc"} data-testid="filter-sort">
                 {TXN_SORTS.map((s) => (
@@ -167,12 +192,17 @@ export default async function TransactionsPage({ params, searchParams }: { param
           {result.items.length === 0 ? (
             <p className="card p-4 text-sm text-muted" data-testid="txn-empty">{Object.keys(filters).length ? ops.search.noResults : p5.transactions.empty}</p>
           ) : (
+            <>
+            {canWrite && <BulkBar t={p5} workspaceId={ctx.tenantId} categories={options.categories.map((c) => ({ id: c.id, label: c.label }))} canRecategorize={canPost && can("transactions:void")} />}
             <ul className="card divide-y divide-border" data-testid="txn-list">
               {result.items.map((x) => {
                 const cats = locale === "ar" ? x.categoryNamesAr : x.categoryNamesEn;
                 const refundable = x.kind === "expense" && x.status === "posted" && x.amountMinor > x.refundedMinor ? money(x.amountMinor - x.refundedMinor, x.currency, locale) : null;
                 return (
                   <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4 text-sm" data-testid="txn-row" data-status={x.status} data-kind={x.kind}>
+                    {canWrite && x.status !== "void" && (
+                      <input type="checkbox" form="bulk-form" name="ids" value={x.id} aria-label={p5.bulk.select} className="size-4" data-testid="txn-select" />
+                    )}
                     <span className="tabular w-24 text-muted" dir="ltr">{x.date}</span>
                     <span className="min-w-0 flex-1">
                       <span className="font-medium">{x.kind === "transfer" ? ops.kinds.transfer : cats.length ? cats.join(" + ") : "—"}</span>
@@ -182,6 +212,7 @@ export default async function TransactionsPage({ params, searchParams }: { param
                         {x.kind === "transfer" ? `${x.accountName ?? "—"} → ${x.toAccountName ?? "—"}` : (x.accountName ?? "—")} · {p5.channels[(x.channel ?? "manual") as keyof typeof p5.channels] ?? x.channel}
                         {x.refundedMinor > 0n && ` · ${fmt(ops.refund.refunded, { amount: money(x.refundedMinor, x.currency, locale) })}`}
                       </span>
+                      <TxnTags t={p5} workspaceId={ctx.tenantId} id={x.id} tags={x.tags} notes={x.notes} canEdit={canWrite && x.status !== "void"} />
                     </span>
                     <span className={`tabular font-semibold ${x.status === "void" ? "text-muted line-through" : x.kind === "income" || x.kind === "refund" ? "text-success" : ""}`} data-testid="txn-amount">
                       {sign(x.kind)}{money(x.amountMinor, x.currency, locale)}
@@ -204,6 +235,7 @@ export default async function TransactionsPage({ params, searchParams }: { param
                 );
               })}
             </ul>
+            </>
           )}
           {result.pages > 1 && (
             <nav className="flex items-center justify-between gap-2" aria-label="pagination" data-testid="txn-pagination">

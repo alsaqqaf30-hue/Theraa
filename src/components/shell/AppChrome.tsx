@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarClock, MessageCircle, Users, PiggyBank, Briefcase, FolderTree, Home, Layers, Menu, ReceiptText, Settings2, User, Wallet, X } from "lucide-react";
+import { BarChart3, CalendarClock, CalendarDays, Target, HandCoins, ShoppingBag, CreditCard, MessageCircle, MessageSquareText, Users, PiggyBank, Briefcase, FileText, FileUp, Gem, HeartHandshake, Landmark, TrendingUp, FolderTree, Home, Layers, Lightbulb, Menu, Receipt, ReceiptText, Settings2, Store, User, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -28,10 +28,26 @@ function navFor(active: ActiveScope, t: ShellT): NavItem[] {
       { href: `${base}/assistant`, label: t.nav.assistant, icon: MessageCircle },
       { href: `${base}/budgets`, label: t.nav.budgets, icon: PiggyBank },
       { href: `${base}/commitments`, label: t.nav.commitments, icon: CalendarClock },
+      { href: `${base}/calendar`, label: t.nav.calendar, icon: CalendarDays },
+      { href: `${base}/goals`, label: t.nav.goals, icon: Target },
+      { href: `${base}/loans`, label: t.nav.loans, icon: HandCoins },
+      { href: `${base}/cards`, label: t.nav.cards, icon: CreditCard },
+      { href: `${base}/installments`, label: t.nav.installments, icon: ShoppingBag },
+      { href: `${base}/assets`, label: t.nav.assets, icon: Gem },
       { href: `${base}/accounts`, label: t.nav.accounts, icon: Wallet },
+      { href: `${base}/import`, label: t.nav.importStatement, icon: FileUp },
+      { href: `${base}/sms`, label: t.nav.bankMessages, icon: MessageSquareText },
+      { href: `${base}/receipts`, label: t.nav.receipts, icon: Receipt },
       { href: `${base}/reports`, label: t.nav.reports, icon: BarChart3 },
+      { href: `${base}/forecast`, label: t.nav.forecast, icon: TrendingUp },
       { href: `${base}/categories`, label: t.nav.categories, icon: FolderTree },
-      ...(active.workspace.kind === "business" ? [{ href: `${base}/members`, label: t.nav.members, icon: Users }] : []),
+      { href: `${base}/merchants`, label: t.nav.merchants, icon: Store },
+      { href: `${base}/advice`, label: t.nav.advice, icon: Lightbulb },
+      ...(active.workspace.kind === "personal" ? [{ href: `${base}/personal`, label: t.nav.personalFinance, icon: HeartHandshake }] : []),
+      ...(active.workspace.kind === "business" ? [{ href: `${base}/business`, label: t.nav.business, icon: FileText }] : []),
+      ...(active.workspace.kind === "business" ? [{ href: `${base}/finance`, label: t.nav.bizFinance, icon: Landmark }] : []),
+      ...(active.workspace.kind === "household" ? [{ href: `${base}/household`, label: t.nav.household, icon: HeartHandshake }] : []),
+      ...(active.workspace.kind !== "personal" ? [{ href: `${base}/members`, label: t.nav.members, icon: Users }] : []),
       { href: `${base}/settings`, label: t.nav.workspaceSettings, icon: Settings2 },
     ];
   }

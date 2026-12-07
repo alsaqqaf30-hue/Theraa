@@ -20,6 +20,7 @@ import {
   smallint,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -34,12 +35,12 @@ import { tenants } from "./tenancy";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
-export const captureChannel = pgEnum("capture_channel", ["manual", "voice", "chat", "whatsapp_text", "whatsapp_voice", "call"]);
+export const captureChannel = pgEnum("capture_channel", ["manual", "voice", "chat", "whatsapp_text", "whatsapp_voice", "call", "sms", "screenshot", "receipt"]);
 export const captureDraftStatus = pgEnum("capture_draft_status", ["draft", "posted", "discarded"]);
 export const captureKind = pgEnum("capture_kind", ["expense", "income"]);
 export const integrationMode = pgEnum("integration_mode", ["simulation", "live"]);
 export const outboundStatus = pgEnum("outbound_status", ["simulated", "sent", "delivered", "read", "failed", "blocked"]);
-export const reminderChannel = pgEnum("reminder_channel", ["in_app", "whatsapp", "call"]);
+export const reminderChannel = pgEnum("reminder_channel", ["in_app", "whatsapp", "call", "push"]);
 export const reminderOutcome = pgEnum("reminder_outcome", ["sent", "answered", "snoozed", "no_answer", "failed"]);
 
 /**
@@ -135,6 +136,10 @@ export const whatsappIdentities = pgTable(
     defaultTenantId: uuid("default_tenant_id").references(() => tenants.id, { onDelete: "set null" }),
     allowPreviews: boolean("allow_previews").notNull().default(true),
     allowReminders: boolean("allow_reminders").notNull().default(false),
+    /** Opt-in: answer "how much did I spend" with minimal totals over WhatsApp (M11-F14). Off by default. */
+    allowSummaries: boolean("allow_summaries").notNull().default(false),
+    /** Last inbound message: opens Meta's 24-hour customer-service window for free-form replies. */
+    lastInboundAt: ts("last_inbound_at"),
     revokedAt: ts("revoked_at"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
@@ -192,6 +197,8 @@ export const whatsappOutboundMessages = pgTable(
     status: outboundStatus("status").notNull(),
     providerMessageId: text("provider_message_id"),
     errorCode: text("error_code"),
+    /** M11-F19: provider attempts made (transient failures are retried with backoff). */
+    attempts: integer("attempts").notNull().default(0),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
@@ -286,6 +293,9 @@ export const commitments = pgTable(
     startDate: date("start_date").notNull(),
     endDate: date("end_date"),
     monthEndRule: monthEndRule("month_end_rule").notNull().default("last_day"),
+    /** M14-F05: free-trial end and the last day to cancel before renewal (optional). */
+    trialEndsOn: date("trial_ends_on"),
+    cancelBy: date("cancel_by"),
     status: commitmentStatus("status").notNull().default("active"),
     createdByUserId: text("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     version: integer("version").notNull().default(1),
@@ -300,6 +310,27 @@ export const commitments = pgTable(
     check("commitments_end_after_start", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
     foreignKey({ name: "commitments_category_fk", columns: [t.categoryId, t.tenantId], foreignColumns: [categories.id, categories.tenantId] }),
     foreignKey({ name: "commitments_account_fk", columns: [t.financialAccountId, t.tenantId], foreignColumns: [financialAccounts.id, financialAccounts.tenantId] }),
+  ],
+);
+
+/**
+ * M14-F07: one occurrence moved to another date. Keyed by the ORIGINAL due date,
+ * so every later date of the schedule stays unchanged and all actions keep
+ * using the original key.
+ */
+export const commitmentReschedules = pgTable(
+  "commitment_reschedules",
+  {
+    tenantId: uuid("tenant_id").notNull(),
+    commitmentId: uuid("commitment_id").notNull(),
+    originalDate: date("original_date").notNull(),
+    newDate: date("new_date").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.commitmentId, t.originalDate] }),
+    foreignKey({ name: "commitment_reschedules_commitment_fk", columns: [t.commitmentId, t.tenantId], foreignColumns: [commitments.id, commitments.tenantId] }).onDelete("cascade"),
+    check("commitment_reschedules_changed", sql`${t.newDate} <> ${t.originalDate}`),
   ],
 );
 

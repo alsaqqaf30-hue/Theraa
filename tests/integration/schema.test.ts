@@ -104,7 +104,15 @@ beforeAll(async () => {
 describe("E02 migrations and reference data", () => {
   it("applied all versioned migrations", async () => {
     const rows = await getDb().execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
-    expect(rows[0].n).toBe(8);
+    expect(rows[0].n).toBe(37);
+  });
+
+  it("every plain foreign key is deferrable, so a workspace purge (M25-F11) can delete linked rows", async () => {
+    const rows = (await getDb().execute(sql`
+      select c.conrelid::regclass::text as t, c.conname as n from pg_constraint c join pg_namespace ns on ns.oid = c.connamespace
+      where c.contype = 'f' and ns.nspname = 'public' and c.confdeltype = 'a' and not c.condeferrable`)) as unknown as { t: string; n: string }[];
+    // A new migration that adds a NO ACTION foreign key must also make it DEFERRABLE INITIALLY IMMEDIATE.
+    expect(rows).toEqual([]);
   });
 
   it("currencies table matches the code definitions exactly", async () => {

@@ -1,10 +1,12 @@
-import { CommitmentForm, CommitmentStatusButtons, OccurrenceActions } from "@/components/capture/CommitmentsUI";
+import { RecurringSuggestions } from "@/components/capture/AlertSettings";
+import { CommitmentDeadlines, CommitmentForm, CommitmentStatusButtons, OccurrenceActions } from "@/components/capture/CommitmentsUI";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { fmt } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
 import { Money, isCurrencyCode } from "@/lib/money";
 import { listCommitments, upcomingOccurrences } from "@/server/services/commitments";
 import { searchTransactions } from "@/server/services/ledger-ops";
+import { detectRecurring } from "@/server/services/recurring";
 import { getPageWorkspace } from "../access";
 import { captureOptionsView } from "../capture-options";
 
@@ -25,11 +27,13 @@ export default async function CommitmentsPage({ params }: { params: Promise<{ wo
   }
   const canManage = ctx.permissions.has("budgets:write");
   const canPrepare = ctx.permissions.has("transactions:write");
-  const [list, upcoming, options, recent] = await Promise.all([
+  const canRead = ctx.permissions.has("transactions:read");
+  const [list, upcoming, options, recent, recurring] = await Promise.all([
     listCommitments(ctx),
     upcomingOccurrences(ctx),
     captureOptionsView(ctx, locale),
-    canManage && ctx.permissions.has("transactions:read") ? searchTransactions(ctx, { status: "posted", pageSize: 50 }) : Promise.resolve(null),
+    canManage && canRead ? searchTransactions(ctx, { status: "posted", pageSize: 50 }) : Promise.resolve(null),
+    canRead ? detectRecurring(ctx) : Promise.resolve([]),
   ]);
   const candidates = (kind: string) =>
     (recent?.items ?? [])
@@ -49,8 +53,11 @@ export default async function CommitmentsPage({ params }: { params: Promise<{ wo
           <ul className="card divide-y divide-border" data-testid="upcoming-list">
             {upcoming.items.map((o) => (
               <li key={`${o.commitmentId}-${o.dueDate}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-sm" data-testid="occurrence-row" data-state={o.state}>
-                <span className="tabular w-24 text-muted" dir="ltr">{o.dueDate}</span>
-                <span className="min-w-0 flex-1 font-medium">{o.name}</span>
+                <span className="tabular w-24 text-muted" dir="ltr">{o.movedTo ?? o.dueDate}</span>
+                <span className="min-w-0 flex-1 font-medium">
+                  {o.name}
+                  {o.movedTo && <span className="block text-xs font-normal text-muted" data-testid="occ-moved">{t.p5.deadlines.movedFrom.replace("{date}", o.dueDate)}</span>}
+                </span>
                 <span className="tabular font-semibold">{o.kind === "income" ? "+" : "−"}{o.amount} {o.currency}</span>
                 <span className={`chip ${stateTone[o.state]}`} data-testid="occurrence-state">{c.states[o.state]}</span>
                 <OccurrenceActions t={t.p5} ops={t.ops} workspaceId={ctx.tenantId} commitmentId={o.commitmentId} dueDate={o.dueDate} state={o.state} canPrepare={canPrepare} canManage={canManage} candidates={candidates(o.kind)} />
@@ -88,12 +95,17 @@ export default async function CommitmentsPage({ params }: { params: Promise<{ wo
                   </span>
                 </span>
                 <span className="chip bg-surface-2 text-muted">{c.status[x.status]}</span>
+                {x.kind === "expense" && x.status !== "cancelled" && (
+                  <CommitmentDeadlines t={t.p5} workspaceId={ctx.tenantId} id={x.id} trialEndsOn={x.trialEndsOn} cancelBy={x.cancelBy} canManage={canManage} />
+                )}
                 {canManage && <CommitmentStatusButtons t={t.p5} ops={t.ops} workspaceId={ctx.tenantId} id={x.id} status={x.status} />}
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {canRead && <RecurringSuggestions t={t.p5} workspaceId={ctx.tenantId} items={recurring} canAdd={canManage} />}
 
       {canManage && <CommitmentForm t={t.p5} ops={t.ops} workspaceId={ctx.tenantId} options={options} today={upcoming.today} />}
     </div>

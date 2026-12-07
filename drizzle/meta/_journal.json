@@ -57,6 +57,209 @@
       "when": 1796500004000,
       "tag": "0007_phase1_ops_commitments_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796500005000,
+      "tag": "0008_phase5_agent_push_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796500006000,
+      "tag": "0009_phase5_alerts_summaries",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796500007000,
+      "tag": "0010_phase5_bills_thresholds_dismiss",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796500008000,
+      "tag": "0011_m06_tags_duplicates",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796500009000,
+      "tag": "0012_m14_trial_reschedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796500010000,
+      "tag": "0013_m11_send_attempts",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796500011000,
+      "tag": "0014_m18_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796500012000,
+      "tag": "0015_loans",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796500013000,
+      "tag": "0016_bnpl",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796500014000,
+      "tag": "0017_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796500015000,
+      "tag": "0018_quiet_milestones_jamiya_challenges",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796500016000,
+      "tag": "0019_business_receivables_payables",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796500017000,
+      "tag": "0020_investments_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796500018000,
+      "tag": "0021_report_views",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796500019000,
+      "tag": "0022_forecasting",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796500020000,
+      "tag": "0023_dashboard_prefs",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796500021000,
+      "tag": "0024_business_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796500022000,
+      "tag": "0025_group_reporting",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796500023000,
+      "tag": "0026_personal_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796500024000,
+      "tag": "0027_accounts_reconciliation",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796500025000,
+      "tag": "0028_budget_planning",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796500026000,
+      "tag": "0029_statement_import",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796500027000,
+      "tag": "0030_sms_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796500028000,
+      "tag": "0031_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796500029000,
+      "tag": "0032_merchants_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796500030000,
+      "tag": "0033_passkeys",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796500031000,
+      "tag": "0034_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796500032000,
+      "tag": "0035_account_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796500033000,
+      "tag": "0036_household",
+      "breakpoints": true
     }
   ]
 }

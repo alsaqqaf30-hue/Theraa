@@ -6,7 +6,7 @@ import { Money, isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import { recordAudit, type RequestMeta } from "../audit/audit";
 import { assertPermission, type WorkspaceContext } from "../authz/workspace-access";
 import { getDb, type DbExecutor } from "../db/client";
-import { captureDrafts, categories, commitmentOccurrences, commitments, financialAccounts, transactions } from "../db/schema";
+import { captureDrafts, categories, commitmentOccurrences, commitmentReschedules, commitments, financialAccounts, transactions } from "../db/schema";
 import { conflict, notFound, validationFailed } from "../errors";
 import { parseAmountMinor, workspaceMoneySettings } from "./ledger";
 
@@ -31,6 +31,8 @@ export interface CommitmentInput {
   startDate: string;
   endDate?: string | null;
   monthEndRule?: "last_day" | "skip";
+  trialEndsOn?: string | null;
+  cancelBy?: string | null;
 }
 
 export interface CommitmentView {
@@ -51,6 +53,8 @@ export interface CommitmentView {
   /** Comparable yearly cost in the commitment currency (M14-F03/F10). Zero for a one-off. */
   annualizedMinor: bigint;
   nextDue: string | null;
+  trialEndsOn: string | null;
+  cancelBy: string | null;
   version: number;
 }
 
@@ -58,7 +62,10 @@ export interface OccurrenceView {
   commitmentId: string;
   name: string;
   kind: "expense" | "income";
+  /** The schedule date: the key every action uses. */
   dueDate: string;
+  /** M14-F07: when this one occurrence was moved, the date it is now due (else null). */
+  movedTo: string | null;
   amount: string;
   currency: string;
   /** planned (not yet resolved) or the stored resolution. */
@@ -112,6 +119,8 @@ function toView(c: typeof commitments.$inferSelect, today: string): CommitmentVi
     status: c.status,
     annualizedMinor: c.status === "cancelled" ? 0n : annualize(c.amountMinor, c.frequency, c.interval),
     nextDue: next,
+    trialEndsOn: c.trialEndsOn,
+    cancelBy: c.cancelBy,
     version: c.version,
   };
 }
@@ -151,6 +160,8 @@ export async function createCommitment(ctx: WorkspaceContext, input: CommitmentI
         startDate: input.startDate,
         endDate: input.endDate || null,
         monthEndRule: input.monthEndRule ?? "last_day",
+        trialEndsOn: input.trialEndsOn || null,
+        cancelBy: input.cancelBy || null,
         createdByUserId: ctx.userId,
       })
       .returning();
@@ -181,36 +192,68 @@ export async function listCommitments(ctx: WorkspaceContext, db: DbExecutor = ge
  * past ones are `overdue`; resolved ones show their stored state.
  */
 export async function upcomingOccurrences(ctx: WorkspaceContext, days = 31, db: DbExecutor = getDb()): Promise<{ today: string; items: OccurrenceView[] }> {
+  const { timezone } = await workspaceMoneySettings(ctx, db);
+  const today = todayIn(timezone);
+  return occurrencesInRange(ctx, addDays(today, -LOOKBACK_DAYS), addDays(today, Math.max(1, Math.min(366, days))), db);
+}
+
+/** Planned + resolved occurrences between two dates (inclusive), with moves applied (M13 calendar, M14). */
+export async function occurrencesInRange(ctx: WorkspaceContext, from: string, to: string, db: DbExecutor = getDb()): Promise<{ today: string; items: OccurrenceView[] }> {
   assertPermission(ctx, "budgets:read");
   const { timezone } = await workspaceMoneySettings(ctx, db);
   const today = todayIn(timezone);
-  const from = addDays(today, -LOOKBACK_DAYS);
-  const to = addDays(today, Math.max(1, Math.min(366, days)));
   const rows = await db.select().from(commitments).where(and(eq(commitments.tenantId, ctx.tenantId), eq(commitments.status, "active")));
   if (rows.length === 0) return { today, items: [] };
   const resolved = await db
     .select()
     .from(commitmentOccurrences)
     .where(and(eq(commitmentOccurrences.tenantId, ctx.tenantId), inArray(commitmentOccurrences.commitmentId, rows.map((r) => r.id))));
+  const moves = await db
+    .select()
+    .from(commitmentReschedules)
+    .where(and(eq(commitmentReschedules.tenantId, ctx.tenantId), inArray(commitmentReschedules.commitmentId, rows.map((r) => r.id))));
   const items: OccurrenceView[] = [];
   for (const c of rows) {
     for (const due of occurrencesBetween(scheduleOf(c), from, to)) {
       const r = resolved.find((x) => x.commitmentId === c.id && x.dueDate === due);
-      if (!r && due < today && due < c.createdAt.toISOString().slice(0, 10)) continue; // before the plan existed
+      const movedTo = moves.find((m) => m.commitmentId === c.id && m.originalDate === due)?.newDate ?? null;
+      const effective = movedTo ?? due;
+      if (!r && effective < today && due < c.createdAt.toISOString().slice(0, 10)) continue; // before the plan existed
       items.push({
         commitmentId: c.id,
         name: c.name,
         kind: c.kind,
         dueDate: due,
+        movedTo,
         amount: Money.ofMinor(c.amountMinor, c.currency as CurrencyCode).toDecimalString(),
         currency: c.currency,
-        state: r ? r.status : due < today ? "overdue" : "planned",
+        state: r ? r.status : effective < today ? "overdue" : "planned",
         draftId: r?.draftId ?? null,
         transactionId: r?.transactionId ?? null,
       });
     }
   }
-  items.sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.name.localeCompare(b.name)));
+  // Occurrences moved INTO the window from a date outside it (M14-F07).
+  for (const m of moves) {
+    if (m.newDate < from || m.newDate > to || (m.originalDate >= from && m.originalDate <= to)) continue;
+    const c = rows.find((x) => x.id === m.commitmentId);
+    if (!c || !occurrencesBetween(scheduleOf(c), m.originalDate, m.originalDate).includes(m.originalDate)) continue;
+    const r = resolved.find((x) => x.commitmentId === c.id && x.dueDate === m.originalDate);
+    items.push({
+      commitmentId: c.id,
+      name: c.name,
+      kind: c.kind,
+      dueDate: m.originalDate,
+      movedTo: m.newDate,
+      amount: Money.ofMinor(c.amountMinor, c.currency as CurrencyCode).toDecimalString(),
+      currency: c.currency,
+      state: r ? r.status : m.newDate < today ? "overdue" : "planned",
+      draftId: r?.draftId ?? null,
+      transactionId: r?.transactionId ?? null,
+    });
+  }
+  const eff = (o: OccurrenceView) => o.movedTo ?? o.dueDate;
+  items.sort((a, b) => (eff(a) < eff(b) ? -1 : eff(a) > eff(b) ? 1 : a.name.localeCompare(b.name)));
   return { today, items };
 }
 
@@ -335,4 +378,53 @@ export async function skipOccurrence(ctx: WorkspaceContext, id: string, dueDate:
     await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "commitment.occurrence_skipped", entityType: "commitment", entityId: id, metadata: { dueDate }, request });
     return { commitmentId: id, dueDate, state: "skipped" as const };
   });
+}
+
+/**
+ * M14-F07: move ONE occurrence to another date (e.g. rent paid on the 3rd
+ * instead of the 1st). Later dates are unchanged. Moving back to the original
+ * date removes the exception. A paid or skipped occurrence cannot be moved.
+ */
+export async function rescheduleOccurrence(ctx: WorkspaceContext, id: string, dueDate: string, newDate: string, request?: RequestMeta) {
+  assertPermission(ctx, "budgets:write");
+  const days = Math.abs((Date.parse(newDate) - Date.parse(dueDate)) / 86_400_000);
+  if (!Number.isFinite(days) || days > 366) throw validationFailed([{ path: ["newDate"], message: "Move within one year of the due date", code: "invalid" }]);
+  return getDb().transaction(async (tx) => {
+    const c = await lockCommitment(tx, ctx, id);
+    assertDue(c, dueDate);
+    const [existing] = await tx.select().from(commitmentOccurrences).where(and(eq(commitmentOccurrences.commitmentId, id), eq(commitmentOccurrences.dueDate, dueDate)));
+    if (existing?.status === "paid" || existing?.status === "skipped") throw conflict(`A ${existing.status} occurrence cannot be moved`);
+    await tx.delete(commitmentReschedules).where(and(eq(commitmentReschedules.commitmentId, id), eq(commitmentReschedules.originalDate, dueDate)));
+    if (newDate !== dueDate) await tx.insert(commitmentReschedules).values({ tenantId: ctx.tenantId, commitmentId: id, originalDate: dueDate, newDate });
+    await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "commitment.occurrence_rescheduled", entityType: "commitment", entityId: id, metadata: { dueDate, newDate }, request });
+    return { commitmentId: id, dueDate, movedTo: newDate === dueDate ? null : newDate };
+  });
+}
+
+/** M14-F05: set or clear the trial end and the cancel-by deadline. */
+export async function setCommitmentDeadlines(ctx: WorkspaceContext, id: string, input: { trialEndsOn: string | null; cancelBy: string | null }, request?: RequestMeta) {
+  assertPermission(ctx, "budgets:write");
+  return getDb().transaction(async (tx) => {
+    const c = await lockCommitment(tx, ctx, id);
+    const [u] = await tx
+      .update(commitments)
+      .set({ trialEndsOn: input.trialEndsOn, cancelBy: input.cancelBy, version: c.version + 1, updatedAt: new Date() })
+      .where(eq(commitments.id, id))
+      .returning();
+    await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "commitment.deadlines_set", entityType: "commitment", entityId: id, before: { trialEndsOn: c.trialEndsOn, cancelBy: c.cancelBy }, after: input, request });
+    const { timezone } = await workspaceMoneySettings(ctx, tx);
+    return toView(u, todayIn(timezone));
+  });
+}
+
+/** Active commitments with a trial end or cancel-by date between `from` and `to` (inclusive). */
+export async function deadlinesBetween(ctx: WorkspaceContext, from: string, to: string) {
+  assertPermission(ctx, "budgets:read");
+  const rows = await getDb().select().from(commitments).where(and(eq(commitments.tenantId, ctx.tenantId), eq(commitments.status, "active")));
+  const out: { commitmentId: string; name: string; type: "trial" | "cancel_by"; date: string }[] = [];
+  for (const c of rows) {
+    if (c.trialEndsOn && c.trialEndsOn >= from && c.trialEndsOn <= to) out.push({ commitmentId: c.id, name: c.name, type: "trial", date: c.trialEndsOn });
+    if (c.cancelBy && c.cancelBy >= from && c.cancelBy <= to) out.push({ commitmentId: c.id, name: c.name, type: "cancel_by", date: c.cancelBy });
+  }
+  return out;
 }

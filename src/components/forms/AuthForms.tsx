@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { Dictionary } from "@/lib/i18n";
 import { authClient } from "@/lib/auth-client";
 import { withBasePath } from "@/lib/base-path";
+import { TwoFactorStep } from "./SecurityUI";
 
 type AuthT = Dictionary["auth"];
 
@@ -40,11 +41,16 @@ function safeNext(value: string | null): string {
   return value && /^\/app(\/[\w\-/]*)?$/.test(value) ? value : "/app";
 }
 
-export function LoginForm({ t }: { t: AuthT }) {
+export function LoginForm({ t, tf }: { t: AuthT; tf: Dictionary["p5"]["twoFactor"] }) {
   const router = useRouter();
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
+  const finish = () => {
+    router.replace(safeNext(params.get("next")));
+    router.refresh();
+  };
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -52,7 +58,7 @@ export function LoginForm({ t }: { t: AuthT }) {
     setPending(true);
     const form = new FormData(e.currentTarget);
     const next = safeNext(params.get("next"));
-    const { error } = await authClient.signIn.email({
+    const { data, error } = await authClient.signIn.email({
       email: String(form.get("email")),
       password: String(form.get("password")),
       callbackURL: withBasePath(next),
@@ -62,9 +68,15 @@ export function LoginForm({ t }: { t: AuthT }) {
       setError(errorText(t, error.code, error.status));
       return;
     }
-    router.replace(next);
-    router.refresh();
+    // M25-F03: with two-step sign-in on, the password only opens the code step.
+    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+      setNeedsCode(true);
+      return;
+    }
+    finish();
   }
+
+  if (needsCode) return <TwoFactorStep t={tf} onDone={finish} />;
 
   return (
     <form onSubmit={onSubmit} className="space-y-5" noValidate={false}>

@@ -1,0 +1,1 @@
+ALTER TABLE "whatsapp_outbound_messages" ADD COLUMN "attempts" integer DEFAULT 0 NOT NULL;

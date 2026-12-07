@@ -52,15 +52,15 @@ function assertSameOrigin(request: Request) {
   if (!origin || !allowedOrigins().includes(origin)) throw new AppError("CSRF_REJECTED", 403, "Cross-origin request rejected");
 }
 
-export async function readJson<S extends z.ZodType>(request: Request, schema: S): Promise<z.infer<S>> {
+export async function readJson<S extends z.ZodType>(request: Request, schema: S, maxBytes: number = MAX_JSON_BYTES): Promise<z.infer<S>> {
   const type = request.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/json")) {
     throw new AppError("UNSUPPORTED_MEDIA_TYPE", 415, "Expected application/json");
   }
   const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > MAX_JSON_BYTES) throw new AppError("PAYLOAD_TOO_LARGE", 413, "Request body too large");
+  if (declared > maxBytes) throw new AppError("PAYLOAD_TOO_LARGE", 413, "Request body too large");
   const text = await request.text();
-  if (Buffer.byteLength(text) > MAX_JSON_BYTES) throw new AppError("PAYLOAD_TOO_LARGE", 413, "Request body too large");
+  if (Buffer.byteLength(text) > maxBytes) throw new AppError("PAYLOAD_TOO_LARGE", 413, "Request body too large");
   let raw: unknown;
   try {
     raw = text.length ? JSON.parse(text) : {};

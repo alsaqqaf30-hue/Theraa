@@ -51,6 +51,8 @@ export default defineConfig({
       MAIL_TRANSPORT: "dev-outbox",
       DEV_OUTBOX_DIR: E2E_OUTBOX_DIR,
       NEXT_TELEMETRY_DISABLED: "1",
+      // Scripted AI model for ai-e2e-*@example.test accounts only (APP_ENV=test).
+      AI_FAKE_PROVIDER: "1",
     },
   },
 });

@@ -1,3 +1,4 @@
+import { CategoryEditForm } from "@/components/capture/BizFinanceUI";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { getI18n } from "@/lib/i18n/server";
 import { listCategories, listLedgerAccounts } from "@/server/services/workspaces";
@@ -12,6 +13,17 @@ export default async function CategoriesPage({ params }: { params: Promise<{ wor
   return (
     <div className="space-y-6">
       <PageHeader title={t.categories.title} subtitle={t.categories.subtitle} />
+      {ctx.permissions.has("categories:write") && (
+        <section className="card space-y-3 p-5" aria-labelledby="cat-edit">
+          <h2 id="cat-edit" className="text-base font-semibold">{t.categories.edit}</h2>
+          <CategoryEditForm
+            t={t.p5}
+            workspaceId={ctx.tenantId}
+            categories={cats.filter((c) => !c.archived).map((c) => ({ id: c.id, label: `${c.kind === "income" ? t.categories.income : t.categories.expense} · ${name(c)}`, nameAr: c.nameAr, nameEn: c.nameEn, kind: c.kind, spendingClass: c.spendingClass ?? null }))}
+            labels={{ category: t.categories.category, nameAr: t.categories.nameAr, nameEn: t.categories.nameEn, cls: t.categories.spendingClass, none: t.categories.unclassified, essential: t.categories.essential, discretionary: t.categories.discretionary, save: t.categories.save }}
+          />
+        </section>
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         {(["income", "expense"] as const).map((kind) => (
           <section key={kind} className="card p-5 sm:p-6" aria-labelledby={`cat-${kind}`}>

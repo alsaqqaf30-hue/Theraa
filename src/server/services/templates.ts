@@ -50,7 +50,7 @@ const BUSINESS_LEDGER: LedgerTemplate[] = [
   { code: "3900", nameEn: "Retained earnings", nameAr: "الأرباح المحتجزة", accountClass: "equity", parent: "3000", systemKey: "retained_earnings" },
 ];
 
-export function ledgerTemplateFor(kind: "personal" | "business"): LedgerTemplate[] {
+export function ledgerTemplateFor(kind: "personal" | "business" | "household"): LedgerTemplate[] {
   return kind === "business" ? [...COMMON_LEDGER, ...BUSINESS_LEDGER] : COMMON_LEDGER;
 }
 
@@ -106,6 +106,13 @@ export const BUSINESS_CATEGORIES: CategoryTemplate[] = [
   { key: "uncategorized_expense", kind: "expense", nameEn: "Uncategorized", nameAr: "غير مصنف" },
 ];
 
-export function categoryTemplateFor(kind: "personal" | "business"): CategoryTemplate[] {
-  return kind === "business" ? BUSINESS_CATEGORIES : PERSONAL_CATEGORIES;
+/** M24-F07: a family space starts from the personal list plus money members put in and pocket money. */
+export const HOUSEHOLD_CATEGORIES: CategoryTemplate[] = [
+  { key: "member_contributions", kind: "income", nameEn: "Family member contributions", nameAr: "مساهمات أفراد الأسرة" },
+  ...PERSONAL_CATEGORIES.filter((c) => !["salary", "freelance", "project_income"].includes(c.key)),
+  { key: "pocket_money", kind: "expense", nameEn: "Pocket money", nameAr: "مصروف الأبناء", spendingClass: "discretionary" },
+];
+
+export function categoryTemplateFor(kind: "personal" | "business" | "household"): CategoryTemplate[] {
+  return kind === "business" ? BUSINESS_CATEGORIES : kind === "household" ? HOUSEHOLD_CATEGORIES : PERSONAL_CATEGORIES;
 }

@@ -4,7 +4,9 @@ import { todayIn } from "@/lib/capture/parse";
 import { resolveWorkspaceAccess } from "../authz/workspace-access";
 import { getDb } from "../db/client";
 import { reminderRuns, reminderSettings, reminderSlots, whatsappIdentities } from "../db/schema";
-import { allowlistedNumbers, getEnv } from "../env";
+import { channelNumberAllowed, getEnv } from "../env";
+import { placeReminderCall } from "./calls";
+import { sendPush } from "./push";
 import { conflict, notFound, validationFailed } from "../errors";
 import { sendWhatsApp } from "./whatsapp";
 
@@ -18,15 +20,10 @@ import { sendWhatsApp } from "./whatsapp";
 
 export const SLOTS = ["10:00", "15:00", "22:00"] as const;
 export type Slot = (typeof SLOTS)[number];
-export type ReminderChannel = "in_app" | "whatsapp" | "call";
+export type ReminderChannel = "in_app" | "whatsapp" | "call" | "push";
 const WINDOW_MS = 60 * 60 * 1000;
 
-/** The call greeting. It identifies the assistant and never contains an amount or balance. */
-export function callScript(locale: "ar" | "en" = "ar") {
-  return locale === "ar"
-    ? { greeting: "مرحبًا، معك مساعد ثراء الآلي.", question: "هل صرفت شيئًا اليوم؟ قل المبلغ والفئة، أو قل: ما صرفت.", voicemail: "مرحبًا، معك مساعد ثراء. سنتابع معك لاحقًا داخل التطبيق." }
-    : { greeting: "Hello, this is the THARAA automated assistant.", question: "Did you spend anything today? Say the amount and category, or say: nothing.", voicemail: "Hello, this is the THARAA assistant. We'll follow up in the app." };
-}
+export { callScript } from "./reminders-script";
 
 /** Wall-clock HH:MM on `date` in `timeZone` → UTC instant. */
 export function zonedInstant(date: string, hhmm: string, timeZone: string): Date {
@@ -91,9 +88,14 @@ export type CallOutcome = "answered" | "no_answer" | "voicemail" | "failed";
 /** SIMULATION hook for tests: decides what the simulated callee does. */
 export type CallSimulator = (phone: string) => CallOutcome;
 
-async function dispatch(userId: string, channel: ReminderChannel, runKey: string, simulateCall?: CallSimulator) {
+async function dispatch(userId: string, channel: ReminderChannel, runKey: string, simulateCall?: CallSimulator, runId: string | null = null) {
   const env = getEnv();
   if (channel === "in_app") return { outcome: "sent" as const, detail: "in_app_banner", mode: "simulation" as const };
+  if (channel === "push") {
+    const [st] = await getDb().select({ tenantId: reminderSettings.tenantId }).from(reminderSettings).where(eq(reminderSettings.userId, userId));
+    const r = await sendPush(userId, { title: "ثراء", body: "هل صرفت شيئًا اليوم؟ سجّله الآن أو اضغط «ما صرفت».", url: st?.tenantId ? `/app/w/${st.tenantId}/capture` : "/app", tag: `reminder-${runKey}` });
+    return r.status === "sent" ? { outcome: "sent" as const, detail: null, mode: "live" as const } : { outcome: "failed" as const, detail: r.detail, mode: "live" as const };
+  }
   const [idn] = await getDb().select().from(whatsappIdentities).where(and(eq(whatsappIdentities.userId, userId), sql`${whatsappIdentities.revokedAt} is null`));
   if (channel === "whatsapp") {
     if (!idn) return { outcome: "failed" as const, detail: "no_linked_number", mode: env.WHATSAPP_MODE };
@@ -106,8 +108,11 @@ async function dispatch(userId: string, channel: ReminderChannel, runKey: string
   // call
   if (!env.CALLS_ENABLED) return { outcome: "failed" as const, detail: "calls_disabled", mode: env.CALLS_MODE };
   if (!idn) return { outcome: "failed" as const, detail: "no_linked_number", mode: env.CALLS_MODE };
-  if (!allowlistedNumbers().has(idn.phoneE164)) return { outcome: "failed" as const, detail: "number_not_allowlisted", mode: env.CALLS_MODE };
-  if (env.CALLS_MODE === "live") return { outcome: "failed" as const, detail: "provider_not_configured", mode: "live" as const };
+  if (!channelNumberAllowed(idn.phoneE164)) return { outcome: "failed" as const, detail: "number_not_allowlisted", mode: env.CALLS_MODE };
+  if (env.CALLS_MODE === "live") {
+    const r = await placeReminderCall(userId, idn.phoneE164, runId);
+    return { ...r, mode: "live" as const };
+  }
   const result = (simulateCall ?? (() => "no_answer"))(idn.phoneE164);
   // Voicemail gets the neutral message only (callScript().voicemail): no amount, no balance.
   if (result === "voicemail") return { outcome: "no_answer" as const, detail: "voicemail_no_disclosure", mode: "simulation" as const };
@@ -140,7 +145,7 @@ export async function runDueReminders(now: Date = new Date(), simulateCall?: Cal
       .onConflictDoNothing()
       .returning({ id: reminderRuns.id });
     if (!claimed) continue; // already handled this slot today: no duplicate, no retry
-    const res = await dispatch(r.userId, r.channel, `${r.userId}:${r.slot}:${localDate}`, simulateCall);
+    const res = await dispatch(r.userId, r.channel, `${r.userId}:${r.slot}:${localDate}`, simulateCall, claimed.id);
     await db.update(reminderRuns).set({ outcome: res.outcome, detail: res.detail, mode: res.mode, updatedAt: new Date() }).where(eq(reminderRuns.id, claimed.id));
     created.push({ userId: r.userId, slot: r.slot, outcome: res.outcome, detail: res.detail });
   }

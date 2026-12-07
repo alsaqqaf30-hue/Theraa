@@ -12,6 +12,6 @@ export const POST = apiRoute(async ({ request, session }) => {
   // A user may only impersonate their own number or an unlinked one, never another user's.
   if (await phoneLinkedToOtherUser(from, session.user.id)) throw forbidden("This number belongs to another account");
   const messageId = input.messageId ?? `sim.${randomUUID()}`;
-  const result = await simulateInbound({ from, id: messageId, type: input.type, body: input.body, transcript: input.transcript }, { forge: input.forge });
+  const result = await simulateInbound({ from, id: messageId, type: input.type, body: input.body, transcript: input.transcript, imageText: input.imageText }, { forge: input.forge });
   return { messageId, ...result, simulation: true };
 });

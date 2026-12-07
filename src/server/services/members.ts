@@ -34,7 +34,7 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 const normEmail = (e: string) => e.trim().toLowerCase();
 
 function assertShareable(ctx: WorkspaceContext) {
-  if (ctx.kind !== "business") throw new AppError("FORBIDDEN", 403, "A personal workspace cannot be shared");
+  if (ctx.kind === "personal") throw new AppError("FORBIDDEN", 403, "A personal workspace cannot be shared");
 }
 
 export interface MemberView {
@@ -166,7 +166,7 @@ export async function acceptInvitation(user: { id: string; email: string; emailV
   if (!user.emailVerified) throw forbidden("Verify your email first");
   return getDb().transaction(async (tx) => {
     const row = await findInvitation(tx, token);
-    if (!row || !usable(row.inv, now) || row.tenantKind !== "business") throw new AppError("NOT_FOUND", 404, "Invitation is invalid, expired or revoked");
+    if (!row || !usable(row.inv, now) || row.tenantKind === "personal") throw new AppError("NOT_FOUND", 404, "Invitation is invalid, expired or revoked");
     const [locked] = await tx.select().from(workspaceInvitations).where(eq(workspaceInvitations.id, row.inv.id)).for("update");
     if (!usable(locked, now)) throw new AppError("NOT_FOUND", 404, "Invitation is invalid, expired or revoked");
     if (normEmail(user.email) !== locked.email) throw forbidden("This invitation is for another email address");

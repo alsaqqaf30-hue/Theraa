@@ -1,6 +1,6 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 
-export const tenantKind = pgEnum("tenant_kind", ["personal", "business"]);
+export const tenantKind = pgEnum("tenant_kind", ["personal", "business", "household"]);
 export const tenantStatus = pgEnum("tenant_status", ["active", "archived"]);
 
 /**

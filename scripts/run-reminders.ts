@@ -7,10 +7,18 @@
  */
 import "dotenv/config";
 import { closeDb } from "../src/server/db/client";
+import { runNotifications } from "../src/server/services/notifications";
 import { runDueReminders } from "../src/server/services/reminders";
 
-runDueReminders(new Date())
-  .then((runs) => console.log(`reminders: ${runs.length} run(s) ${runs.map((r) => `${r.slot}=${r.outcome}${r.detail ? `(${r.detail})` : ""}`).join(" ")}`))
+async function tick() {
+  const now = new Date();
+  const runs = await runDueReminders(now);
+  console.log(`reminders: ${runs.length} run(s) ${runs.map((r) => `${r.slot}=${r.outcome}${r.detail ? `(${r.detail})` : ""}`).join(" ")}`);
+  const notices = await runNotifications(now);
+  console.log(`notifications: ${notices.length} ${notices.map((n) => `${n.kind}=${n.status}`).join(" ")}`);
+}
+
+tick()
   .catch((err) => {
     console.error("reminders failed:", err instanceof Error ? err.message : err);
     process.exitCode = 1;

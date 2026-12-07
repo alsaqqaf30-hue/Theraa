@@ -9,6 +9,8 @@ export type ErrorCode =
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "CSRF_REJECTED"
+  | "UNAVAILABLE"
+  | "REAUTH_REQUIRED"
   | "INTERNAL";
 
 export class AppError extends Error {
