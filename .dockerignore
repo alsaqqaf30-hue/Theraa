@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+.dev-outbox*
+test-results
+playwright-report
+coverage
+docs/screenshots
+tsconfig.tsbuildinfo
+AGENTS.md

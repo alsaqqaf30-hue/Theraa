@@ -1,0 +1,56 @@
+# THARAA | ثراء — local app. Start: run the start script for your system (see README.md).
+# Everything stays on this computer: the app listens on 127.0.0.1 only, the database is not published.
+name: tharaa
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tharaa
+      POSTGRES_PASSWORD: tharaa-local-only
+      POSTGRES_DB: tharaa
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tharaa -d tharaa"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: ..
+      dockerfile: local-app/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${THARAA_PORT:-3000}:3000"
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgres://tharaa:tharaa-local-only@db:5432/tharaa
+      BETTER_AUTH_URL: http://localhost:${THARAA_PORT:-3000}
+      MAIL_TRANSPORT: dev-outbox
+      DEV_OUTBOX_DIR: /data/outbox
+      LOCAL_MAILBOX: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+      WHATSAPP_MODE: simulation
+      CALLS_MODE: simulation
+    # Optional: put your own keys (e.g. ANTHROPIC_API_KEY) in local-app/.env on this computer only.
+    # Without it everything runs with integrations off.
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - app-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+volumes:
+  db-data:
+  app-data:

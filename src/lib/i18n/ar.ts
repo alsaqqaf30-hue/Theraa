@@ -42,6 +42,11 @@ export const ar = {
     forgotPassword: "نسيت كلمة المرور؟",
     checkEmailTitle: "تحقق من بريدك الإلكتروني",
     checkEmailBody: "أرسلنا رابط تأكيد إلى {email}. افتحه لتفعيل حسابك. تنتهي صلاحية الرابط خلال ساعة.",
+    localMailTitle: "البريد المحلي",
+    localMailHint: "نسخة ثراء المحلية لا ترسل بريدًا حقيقيًا. هنا الرسائل التي كانت ستُرسل: افتح رابط التأكيد أو الدعوة من هنا.",
+    localMailEmpty: "لا توجد رسائل بعد.",
+    localMailOpen: "فتح الرابط",
+    localMailLink: "افتح البريد المحلي لتأكيد حسابك",
     devOutboxNote: "بيئة التطوير المحلية: تُحفظ الرسائل في مجلد ‎.dev-outbox بدلًا من إرسالها.",
     errors: {
       INVALID_EMAIL_OR_PASSWORD: "البريد الإلكتروني أو كلمة المرور غير صحيحة.",

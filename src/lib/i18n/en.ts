@@ -44,6 +44,11 @@ export const en: Dictionary = {
     forgotPassword: "Forgot password?",
     checkEmailTitle: "Check your email",
     checkEmailBody: "We sent a verification link to {email}. Open it to activate your account. The link expires in one hour.",
+    localMailTitle: "Local mailbox",
+    localMailHint: "The local THARAA app sends no real email. These are the messages it would have sent: open the verification or invitation link here.",
+    localMailEmpty: "No messages yet.",
+    localMailOpen: "Open link",
+    localMailLink: "Open the local mailbox to verify your account",
     devOutboxNote: "Local development: emails are written to the .dev-outbox folder instead of being sent.",
     errors: {
       INVALID_EMAIL_OR_PASSWORD: "The email or password is incorrect.",

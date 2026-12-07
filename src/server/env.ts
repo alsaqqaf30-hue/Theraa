@@ -22,6 +22,8 @@ const schema = z
       .transform((v) => v.split(",").map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin)),
     MAIL_TRANSPORT: z.enum(["dev-outbox", "disabled"]).default("disabled"),
     DEV_OUTBOX_DIR: z.string().default(".dev-outbox"),
+    /** Local app only: show the dev outbox at /local-mail so sign-up links can be opened without an email provider. */
+    LOCAL_MAILBOX: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
     // ---- Phase 5 channels. Everything outbound is OFF by default. ----
     /** simulation: no Meta account, events come from the in-app simulator ("محاكاة فقط"). live: real Cloud API webhook. */
@@ -70,6 +72,9 @@ const schema = z
         path: ["MAIL_TRANSPORT"],
         message: "The local dev outbox mail transport is not allowed when APP_ENV=production",
       });
+    }
+    if (env.LOCAL_MAILBOX && (env.APP_ENV === "production" || env.MAIL_TRANSPORT !== "dev-outbox")) {
+      ctx.addIssue({ code: "custom", path: ["LOCAL_MAILBOX"], message: "LOCAL_MAILBOX is for the local app only (dev-outbox transport, not production)" });
     }
     if (env.WHATSAPP_MODE === "live" && (!env.WHATSAPP_APP_SECRET || !env.WHATSAPP_VERIFY_TOKEN)) {
       ctx.addIssue({ code: "custom", path: ["WHATSAPP_MODE"], message: "live mode requires WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN" });
