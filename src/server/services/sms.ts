@@ -1,16 +1,15 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import Anthropic from "@anthropic-ai/sdk";
 import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { readAlert, redact, splitMessages, type AlertFields } from "@/lib/capture/sms";
 import { westernDigits } from "@/lib/import/normalize";
-import { getEnv } from "@/server/env";
 import { recordAudit, type RequestMeta } from "../audit/audit";
 import { assertPermission, type WorkspaceContext } from "../authz/workspace-access";
 import { getDb } from "../db/client";
 import { captureDrafts, financialAccounts, smsExtractions, smsSettings, type SmsFields } from "../db/schema";
-import { AppError, conflict, notFound, validationFailed } from "../errors";
+import { conflict, notFound, validationFailed } from "../errors";
 import { draftView, saveDrafts, updateDraft, type DraftView } from "./capture";
+import { checkFile, runTranscriber, visionTranscriber, type Transcribe } from "./vision";
 
 /**
  * M08 bank alerts → reviewable drafts. The user pastes alert text (no inbox access is ever asked for)
@@ -194,27 +193,11 @@ export async function setRetention(ctx: WorkspaceContext, days: number, request?
 
 // ------------------------------------------------------------------ F01/F03 screenshots
 
-export type Transcribe = (imageBase64: string, mediaType: "image/png" | "image/jpeg" | "image/webp") => Promise<string>;
+export type { Transcribe } from "./vision";
 
 const TRANSCRIBE_PROMPT =
   "This image is a phone screenshot of bank SMS alerts. Copy the text of each alert exactly as written (Arabic or English, keep the digits as shown). " +
   "Put a blank line between alerts. Do not summarise, translate, correct or add anything. If a part is unreadable write [unreadable]. Output only the text.";
-
-let client: Anthropic | null = null;
-function defaultTranscriber(): Transcribe | null {
-  const key = getEnv().ANTHROPIC_API_KEY;
-  if (!key) return null;
-  client ??= new Anthropic({ apiKey: key, maxRetries: 1, timeout: 60_000 });
-  const c = client;
-  return async (data, mediaType) => {
-    const res = await c.messages.create({
-      model: getEnv().AI_MODEL,
-      max_tokens: 2000,
-      messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: mediaType, data } }, { type: "text", text: TRANSCRIBE_PROMPT }] }],
-    });
-    return res.content.map((b) => (b.type === "text" ? b.text : "")).join("\n");
-  };
-}
 
 /** The image is sent to the vision model once and never stored; only the extracted alerts are kept (redacted). */
 export async function extractFromScreenshot(
@@ -224,20 +207,9 @@ export async function extractFromScreenshot(
   deps: Deps & { transcribe?: Transcribe | null } = {},
 ) {
   assertPermission(ctx, "transactions:write");
-  const bytes = Buffer.from(input.imageBase64 ?? "", "base64");
-  if (!bytes.length) throw invalid("imageBase64", "Choose an image", "required");
-  if (bytes.length > MAX_IMAGE_BYTES) throw invalid("imageBase64", "Images up to 4 MB", "too_big");
-  const magic = bytes.subarray(0, 12).toString("hex");
-  const ok = (input.mediaType === "image/png" && magic.startsWith("89504e47")) || (input.mediaType === "image/jpeg" && magic.startsWith("ffd8ff")) || (input.mediaType === "image/webp" && magic.startsWith("52494646") && magic.endsWith("57454250"));
-  if (!ok) throw invalid("imageBase64", "The file is not a PNG, JPEG or WebP image", "bad_image");
-  const transcribe = deps.transcribe === undefined ? defaultTranscriber() : deps.transcribe;
-  if (!transcribe) throw new AppError("UNAVAILABLE", 503, "Screenshot reading is not configured on this server (ANTHROPIC_API_KEY). Paste the message text instead.");
-  let text: string;
-  try {
-    text = await transcribe(input.imageBase64, input.mediaType);
-  } catch {
-    throw new AppError("UNAVAILABLE", 503, "The screenshot could not be read right now. Paste the message text instead.");
-  }
+  checkFile(input.imageBase64, input.mediaType, MAX_IMAGE_BYTES, "imageBase64");
+  const transcribe = deps.transcribe === undefined ? visionTranscriber(TRANSCRIBE_PROMPT) : deps.transcribe;
+  const text = await runTranscriber(transcribe, input.imageBase64, input.mediaType, "Screenshot");
   if (!text.trim() || /^\s*\[unreadable\]\s*$/i.test(text)) return { items: [], unreadable: true };
   const r = await extractFromText(ctx, { text: text.slice(0, MAX_TEXT), source: "screenshot" }, request, deps);
   return { ...r, unreadable: /\[unreadable\]/i.test(text) };

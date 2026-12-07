@@ -489,6 +489,29 @@ expired alerts. Purchases become expense drafts and deposits income drafts on th
 Privacy note: a screenshot sent for reading goes to the AI provider as an image, including anything visible in it; the page says the image is not stored by THARAA.
 Tests: `tests/unit/sms-parse.test.ts` (8), `tests/integration/sms.test.ts` (11), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m08-01-bank-messages-ar.png`.
 
+## 2s. Receipts (M09, added 2026-12-07)
+
+Page `/app/w/{id}/receipts` (nav "الإيصالات"). Reader `src/lib/capture/receipt.ts` (pure), service `src/server/services/receipts.ts`,
+shared vision helper `src/server/services/vision.ts` (also used by M08 screenshots), table `receipts`, capture channel `receipt`
+(migration 0031). API `/api/v1/workspaces/{id}/receipts` (GET list `?q=&from=&to=`, `&format=csv` export; POST `{text}`),
+`/receipts/file` (POST `{fileBase64, mediaType, fileName?, camera?}`), `/receipts/{id}` (GET, DELETE dismiss),
+`/receipts/{id}/attach` (POST `{transactionId}`), `/receipts/{id}/no-match` (POST). Photos and PDFs are transcribed word for word by the
+Claude vision model and then read by the same deterministic reader; the model never sets amounts by itself.
+
+| ID | Status | Notes |
+|---|---|---|
+| M09-F01 camera | BUILT + TESTED | Phone camera capture with preview, rotate (quarter turns, re-encoded as JPEG, metadata dropped) and retake before upload (E2E). Reading the photo needs ANTHROPIC_API_KEY (503 with a clear message without it); not verified against the real model |
+| M09-F02 file upload | PARTIAL | PNG/JPEG/WebP/PDF ≤5 MB, checked by file signature, read into a draft expense. The file itself is NOT stored (storage decision D09), so it cannot be opened later |
+| M09-F03 merchant/date/ref | BUILT + TESTED | Merchant, date (day-first GCC dates, Arabic digits), invoice/receipt number; a missing date stays empty and the draft lists it as missing |
+| M09-F04 totals | BUILT + TESTED | Subtotal, VAT, tip, discount, total; 100 + 5 VAT = 105 gross; a printed total that disagrees is kept and flagged; no currency printed → workspace currency, flagged |
+| M09-F05 line items | BUILT + TESTED | "2 x Water 30.00 60.00", "Item 12.50"; quantity × price and the items' sum are checked against the receipt and mismatches flagged |
+| M09-F06 category | BUILT + TESTED | Your own history for the merchant first, then merchant words (groceries, dining, health, transport…); editable on the draft |
+| M09-F07 match to payment | BUILT + TESTED | Same amount and currency within ±3 days (30 days back without a date); attaching keeps one expense and discards any draft; a payment can carry one receipt |
+| M09-F08 archive/export | PARTIAL | Search by merchant/number and date; CSV export (needs data:export, formulas neutralised). Bundling the receipt files needs storage (D09) |
+
+Tests: `tests/unit/receipt-parse.test.ts` (5), `tests/integration/receipts.test.ts` (9), E2E in `e2e/agent.spec.ts`;
+screenshot `docs/screenshots/m09-01-receipts-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

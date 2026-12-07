@@ -218,6 +218,13 @@
       "when": 1796500027000,
       "tag": "0030_sms_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796500028000,
+      "tag": "0031_receipts",
+      "breakpoints": true
     }
   ]
 }

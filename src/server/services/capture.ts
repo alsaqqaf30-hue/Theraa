@@ -22,7 +22,7 @@ import { parseAmountMinor, postCapturedTransaction, validateRate, workspaceMoney
  * makes draft creation idempotent; posting is idempotent per draft.
  */
 
-export type Channel = "manual" | "voice" | "chat" | "whatsapp_text" | "whatsapp_voice" | "call" | "sms" | "screenshot";
+export type Channel = "manual" | "voice" | "chat" | "whatsapp_text" | "whatsapp_voice" | "call" | "sms" | "screenshot" | "receipt";
 export type MissingField = "amount" | "currency" | "date" | "category" | "account";
 
 export interface PreviewItem {

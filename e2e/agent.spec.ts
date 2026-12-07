@@ -543,3 +543,25 @@ test("bank messages: a pasted Arabic alert becomes a draft on the matching card;
   await page.getByTestId("sms-review-drafts").click();
   await expect(page.getByTestId("draft-list")).toContainText("مطعم السعادة");
 });
+
+test("receipts: typed receipt reads 100 + 5 VAT as 105 with a suggested category; photo preview can be rotated and retaken", async () => {
+  await page.goto(`/app/w/${ws}/receipts`);
+  await expect(page.getByTestId("receipts-page")).toBeVisible();
+  await page.getByTestId("rcpt-text").fill(["SPINNEYS JUMEIRAH", "Tax Invoice No: T-7781", "Date 05/12/2026", "Apples 40.00", "2 x Water 30.00 60.00", "Subtotal 100.00", "VAT 5% 5.00", "Total AED 105.00"].join("\n"));
+  await page.getByTestId("rcpt-text-send").click();
+  const item = page.getByTestId("rcpt-item").filter({ hasText: "SPINNEYS JUMEIRAH" });
+  await expect(item.getByTestId("rcpt-total")).toHaveText("105.00 AED");
+  await expect(item.getByTestId("rcpt-vat")).toHaveText("5.00");
+  await expect(item.getByTestId("rcpt-ok")).toBeVisible();
+  await expect(item.getByTestId("rcpt-category")).toContainText("البقالة");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.getByTestId("rcpt-photo").setInputFiles({ name: "r.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByTestId("rcpt-preview")).toBeVisible();
+  await page.getByTestId("rcpt-rotate").click();
+  await expect(page.getByTestId("rcpt-preview")).toHaveAttribute("style", /rotate\(90deg\)/);
+  await page.screenshot({ path: `${SHOTS}/m09-01-receipts-ar.png`, fullPage: true });
+  await page.getByTestId("rcpt-retake").click();
+  await expect(page.getByTestId("rcpt-preview")).toHaveCount(0);
+  await item.getByTestId("rcpt-review").click();
+  await expect(page.getByTestId("draft-list")).toContainText("SPINNEYS JUMEIRAH");
+});

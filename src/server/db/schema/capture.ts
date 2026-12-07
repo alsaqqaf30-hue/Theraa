@@ -35,7 +35,7 @@ import { tenants } from "./tenancy";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
-export const captureChannel = pgEnum("capture_channel", ["manual", "voice", "chat", "whatsapp_text", "whatsapp_voice", "call", "sms", "screenshot"]);
+export const captureChannel = pgEnum("capture_channel", ["manual", "voice", "chat", "whatsapp_text", "whatsapp_voice", "call", "sms", "screenshot", "receipt"]);
 export const captureDraftStatus = pgEnum("capture_draft_status", ["draft", "posted", "discarded"]);
 export const captureKind = pgEnum("capture_kind", ["expense", "income"]);
 export const integrationMode = pgEnum("integration_mode", ["simulation", "live"]);

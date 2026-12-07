@@ -639,3 +639,11 @@ export const smsExtractSchema = z.object({ text: z.string().min(1).max(5000) }).
 export const smsScreenshotSchema = z.object({ imageBase64: z.string().min(1).max(5_600_000), mediaType: z.enum(["image/png", "image/jpeg", "image/webp"]) }).strict();
 export const smsChooseSchema = z.object({ accountId: uuid }).strict();
 export const smsRetentionSchema = z.object({ retentionDays: z.number().int().min(1).max(365) }).strict();
+
+// ------------------------------------------------------------------ M09 receipts
+export const receiptTextSchema = z.object({ text: z.string().min(1).max(8000) }).strict();
+export const receiptFileSchema = z
+  .object({ fileBase64: z.string().min(1).max(7_000_000), mediaType: z.enum(["image/png", "image/jpeg", "image/webp", "application/pdf"]), fileName: z.string().max(200).nullish(), camera: z.boolean().optional() })
+  .strict();
+export const receiptAttachSchema = z.object({ transactionId: uuid }).strict();
+export const receiptQuerySchema = z.object({ q: z.string().max(100).optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), format: z.enum(["json", "csv"]).optional() }).strict();
