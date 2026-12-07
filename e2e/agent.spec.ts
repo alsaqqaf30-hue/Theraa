@@ -582,3 +582,19 @@ test("merchants and rules: two spellings under one merchant; a rule is listed wi
   await expect(page.getByTestId("rule-item").filter({ hasText: "مطعم السعادة" })).toContainText("#10");
   await page.screenshot({ path: `${SHOTS}/m06-02-merchants-rules-ar.png`, fullPage: true });
 });
+
+test("financial guidance: cash-flow explanation, debt comparison over loans and cards, goal coaching, merchant report", async () => {
+  await page.goto(`/app/w/${ws}/advice`);
+  await expect(page.getByTestId("advice-page")).toBeVisible();
+  await expect(page.getByTestId("cf-summary")).not.toBeEmpty();
+  await expect(page.getByTestId("goal-coaching")).toBeVisible();
+  await page.getByTestId("mr-from").fill("2020-01-01");
+  await page.getByTestId("mr-submit").click();
+  await expect(page.getByTestId("mr-row").first()).toBeVisible();
+  await page.getByTestId("debt-budget").fill("100000");
+  await page.getByTestId("debt-submit").click();
+  await expect(page.getByTestId("debt-avalanche")).toBeVisible();
+  await expect(page.getByTestId("debt-snowball")).toBeVisible();
+  await expect(page.getByTestId("debt-row").first()).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/m10-02-guidance-ar.png`, fullPage: true });
+});

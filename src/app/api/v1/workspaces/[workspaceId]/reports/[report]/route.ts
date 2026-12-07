@@ -6,12 +6,12 @@ import { getDb } from "@/server/db/client";
 import { tenants } from "@/server/db/schema";
 import { notFound, validationFailed } from "@/server/errors";
 import { workspaceMoneySettings } from "@/server/services/ledger";
-import { analytics, balanceSheetComparison, budgetVariance, cashFlowStatement, comparePeriods, exportCsv, netWorthHistory, tagReport } from "@/server/services/reports";
+import { analytics, balanceSheetComparison, budgetVariance, cashFlowStatement, comparePeriods, exportCsv, merchantReport, netWorthHistory, tagReport } from "@/server/services/reports";
 import { reportQuerySchema } from "@/server/validation/capture";
 
 type P = { workspaceId: string; report: string };
 
-/** GET /reports/{analytics|compare|budget-variance|tags|cash-flow|net-worth-history|balance-sheet|export}. */
+/** GET /reports/{analytics|compare|budget-variance|tags|merchants|cash-flow|net-worth-history|balance-sheet|export}. */
 export const GET = apiRoute<P>(async ({ request, session, params, meta }) => {
   const ctx = await requireWorkspaceAccess(session.user.id, params.workspaceId, "reports:read");
   const q = parseQuery(request, reportQuerySchema);
@@ -28,6 +28,8 @@ export const GET = apiRoute<P>(async ({ request, session, params, meta }) => {
       return budgetVariance(ctx, q.month ?? today.slice(0, 7));
     case "tags":
       return tagReport(ctx, from, to);
+    case "merchants":
+      return merchantReport(ctx, from, to);
     case "cash-flow":
       return cashFlowStatement(ctx, from, to);
     case "net-worth-history":

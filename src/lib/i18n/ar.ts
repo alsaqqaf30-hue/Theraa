@@ -90,6 +90,7 @@ export const ar = {
     bankMessages: "رسائل البنك",
     receipts: "الإيصالات",
     merchants: "التجار والقواعد",
+    advice: "الإرشاد المالي",
     personalFinance: "المالية الشخصية",
     installments: "التقسيط",
     loans: "القروض",

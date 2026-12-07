@@ -1,11 +1,12 @@
 import "server-only";
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { addDays } from "@/lib/capture/parse";
+import { normMerchant, phraseIn } from "@/lib/capture/merchant";
 import { Money, isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import { recordAudit, type RequestMeta } from "../audit/audit";
 import { assertPermission, type WorkspaceContext } from "../authz/workspace-access";
 import { getDb } from "../db/client";
-import { assets, financialAccounts, goalAllocations, reportViews } from "../db/schema";
+import { assets, financialAccounts, goalAllocations, merchantAliases, merchants, reportViews } from "../db/schema";
 import { conflict, notFound, validationFailed } from "../errors";
 import { netWorth } from "./assets";
 import { listBudgets } from "./budgets";
@@ -253,6 +254,86 @@ export async function tagReport(ctx: WorkspaceContext, from: string, to: string)
   const totalRev = [...rows.values()].reduce((s, r) => s + r.revenue, 0n);
   const totalCost = [...rows.values()].reduce((s, r) => s + r.costs, 0n);
   return { from, to, currency: base, rows: out.sort((a, b) => (a.tag === null ? 1 : b.tag === null ? -1 : a.tag.localeCompare(b.tag))), total: { revenue: dec(totalRev, base), costs: dec(totalCost, base), margin: dec(totalRev - totalCost, base) }, multiTagged };
+}
+
+// ------------------------------------------------------------------ F11 merchant report
+
+/**
+ * M22-F11: merchants ranked by net spending in the range. A transaction belongs to the directory
+ * merchant whose spelling matches its description (longest spelling wins, as in capture); one with no
+ * directory match is grouped by its normalised description and marked unlisted. Refunds count against
+ * the merchant of the expense they refund. Net = expenses − refunds (functional amounts); count = expense
+ * transactions. Every raw description stays listed with its own count, so merged spellings are traceable.
+ * Rows add up to the report's total expense.
+ */
+export async function merchantReport(ctx: WorkspaceContext, from: string, to: string, opts: { limit?: number } = {}) {
+  assertPermission(ctx, "reports:read");
+  validRange(from, to);
+  const { base } = await workspaceMoneySettings(ctx);
+  const db = getDb();
+  const ls = (await lines(ctx, from, to)).filter((l) => l.cls === "expense");
+  const ids = [...new Set(ls.map((l) => l.transactionId))];
+  const info = new Map<string, { kind: string; description: string | null; origDescription: string | null }>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const rows = (await db.execute(sql`
+      select t.id, t.kind, t.description, o.description as orig_description
+      from transactions t left join transactions o on o.id = t.reverses_transaction_id and o.tenant_id = t.tenant_id
+      where t.tenant_id = ${ctx.tenantId} and t.id in (${sql.join(chunk.map((id) => sql`${id}`), sql`, `)})`)) as unknown as { id: string; kind: string; description: string | null; orig_description: string | null }[];
+    for (const r of rows) info.set(r.id, { kind: r.kind, description: r.description, origDescription: r.orig_description });
+  }
+  const als = await db.select({ merchantId: merchantAliases.merchantId, n: merchantAliases.aliasNorm }).from(merchantAliases).where(eq(merchantAliases.tenantId, ctx.tenantId));
+  const names = new Map((await db.select({ id: merchants.id, name: merchants.name }).from(merchants).where(eq(merchants.tenantId, ctx.tenantId))).map((m) => [m.id, m.name]));
+  const showText = ctx.permissions.has("transactions:read");
+  interface Row { key: string; merchantId: string | null; name: string; gross: bigint; refunds: bigint; count: bigint; refundCount: number; txns: Set<string>; spellings: Map<string, number> }
+  const rows = new Map<string, Row>();
+  for (const l of ls) {
+    const t = info.get(l.transactionId);
+    const isRefund = t?.kind === "refund";
+    const text = (isRefund ? t?.origDescription ?? t?.description : t?.description)?.trim() || "";
+    const n = text ? normMerchant(text) : "";
+    const hit = n ? als.filter((a) => phraseIn(n, a.n)).sort((a, b) => b.n.length - a.n.length)[0] : undefined;
+    const key = hit ? `m:${hit.merchantId}` : n ? `u:${n}` : "none";
+    const r = rows.get(key) ?? { key, merchantId: hit?.merchantId ?? null, name: hit ? names.get(hit.merchantId) ?? n : n || "—", gross: 0n, refunds: 0n, count: 0n, refundCount: 0, txns: new Set<string>(), spellings: new Map() };
+    if (isRefund || l.minor < 0n) {
+      r.refunds += l.minor < 0n ? -l.minor : l.minor;
+      if (isRefund && !r.txns.has(l.transactionId)) r.refundCount++;
+    } else {
+      r.gross += l.minor;
+      if (!r.txns.has(l.transactionId)) {
+        r.count++;
+        if (text) r.spellings.set(text, (r.spellings.get(text) ?? 0) + 1);
+      }
+    }
+    r.txns.add(l.transactionId);
+    rows.set(key, r);
+  }
+  const total = ls.reduce((s, l) => s + l.minor, 0n);
+  const sorted = [...rows.values()].sort((a, b) => Number(b.gross - b.refunds - (a.gross - a.refunds)) || Number(b.count - a.count) || a.name.localeCompare(b.name));
+  const limit = Math.max(1, Math.min(200, opts.limit ?? 50));
+  return {
+    from,
+    to,
+    currency: base,
+    basis: "مصروفات مرحّلة ومطابقة فقط بالمبالغ الوظيفية؛ الاسترداد يُخصم من التاجر الأصلي؛ التحويلات والمسودات مستبعدة",
+    total: dec(total, base),
+    merchants: sorted.length,
+    rows: sorted.slice(0, limit).map((r, i) => ({
+      rank: i + 1,
+      merchantId: r.merchantId,
+      name: r.key === "none" ? null : r.merchantId ? r.name : [...r.spellings.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? r.name,
+      listed: r.merchantId !== null,
+      net: dec(r.gross - r.refunds, base),
+      gross: dec(r.gross, base),
+      refunds: dec(r.refunds, base),
+      count: Number(r.count),
+      refundCount: r.refundCount,
+      average: r.count > 0n ? dec(roundDiv(r.gross, r.count), base) : null,
+      sharePercent: ratio(r.gross - r.refunds, total),
+      spellings: showText ? [...r.spellings.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([text, count]) => ({ text, count })) : [],
+    })),
+    otherRows: Math.max(0, sorted.length - limit),
+  };
 }
 
 // ------------------------------------------------------------------ F13 cash flow statement

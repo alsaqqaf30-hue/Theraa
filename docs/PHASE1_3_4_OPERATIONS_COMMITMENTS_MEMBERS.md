@@ -237,7 +237,7 @@ ratio N/A at zero income; daily average = total ÷ days (inclusive), weekend = S
 | M22-F08 monthly comparison | BUILT + TESTED | Every month in the range, zero months included, income/expense/savings bars |
 | M22-F09 waterfall | PARTIAL | Income → each expense category → surplus as a table with running totals (data accessible); no graphical waterfall chart |
 | M22-F10 category breakdown | BUILT + TESTED | Each category links to the transaction list filtered to that category and period |
-| M22-F11 merchant report | NOT BUILT | Needs the merchant directory/aliases (M06-F13, not built) |
+| M22-F11 merchant report | BUILT + TESTED | See §2u |
 | M22-F12 daily patterns | BUILT + TESTED | 800 over Mon–Sun = 114.29/day over 7 days; weekday/weekend averages with their day counts |
 | M22-F13 cash flow statement | BUILT + TESTED | Opening + operating + investing + financing (+ opening balances typed in) = closing |
 | M22-F14 net worth history | PARTIAL | Month-end values with stale-valuation counts (list); no line chart |
@@ -526,6 +526,24 @@ API `/api/v1/workspaces/{id}/merchants` (GET list + suggestions, POST), `/mercha
 
 Tests: `tests/unit/merchant-norm.test.ts` (2), `tests/integration/merchants.test.ts` (5), E2E in `e2e/agent.spec.ts`;
 screenshot `docs/screenshots/m06-02-merchants-rules-ar.png`.
+
+## 2u. Financial guidance and merchant report (M10-F12, F13, F14, M22-F11, added 2026-12-07)
+
+Page `/app/w/{id}/advice` (nav "الإرشاد المالي"). Service `src/server/services/coaching.ts`, merchant report in
+`src/server/services/reports.ts` (`merchantReport`). No new tables. Nothing on this page posts, pays, moves money or edits a goal.
+API: `GET /coaching/cashflow?horizon=d7|d30|d90|m12`, `POST /coaching/debts {monthlyBudget, rates?}`, `GET /coaching/goals?goalId=`,
+`GET /reports/merchants?from&to`. AI agent read tools: `get_merchant_report`, `get_cashflow_warning`, `get_debt_guidance`, `get_goal_coaching`
+(same functions, so the agent and the page show the same figures and assumptions).
+
+| ID | Status | Notes |
+|---|---|---|
+| M22-F11 merchant report | BUILT + TESTED | Ranks merchants by net spending (posted expenses − refunds, functional amounts) with transaction and refund counts, average and share. Directory merchants merge their spellings; each raw description is listed with its count; descriptions not in the directory are grouped by normalised text and marked "not in the directory". Rows add up to the total expense |
+| M10-F12 cash-flow warning explanation | BUILT + TESTED | From the forecast (§M23): first date below the reserve, balance and deficit, every outflow up to that date (amount, date, source, overdue) and the inflows before it; summary sentence quotes those amounts and dates. With no shortfall: the lowest point. Assumptions listed (opening cash, reserve, scenario, excluded currencies) |
+| M10-F13 debt payoff guidance | BUILT + TESTED | Highest rate first vs smallest balance first over active borrowed loans **and credit cards** in the base currency; months, payoff dates, total interest and order for each. Rates come from the loan or are typed per debt (cards store no rate; a loan at 0% is treated as possibly missing) and are not saved; debts without a rate are listed in `missingRates` and simulated at 0%, stated as an understatement. Card minimum = latest statement minimum, else 5% of the balance (stated). Same input gives the same result |
+| M10-F14 goal coaching | BUILT + TESTED | Per active goal: last-3-months pace (net allocations ÷ 3), needed monthly, status (on track / behind / no date / no recent contributions / done), and options: raise the monthly amount, move the date, or lower the target; total extra needed compared with the average monthly surplus. Advisory only: the goal row is unchanged (tested) |
+
+Tests: `tests/integration/coaching.test.ts` (7), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m10-02-guidance-ar.png`.
+Not covered: the real model's use of the new agent tools (needs the Anthropic key); savings of the debt comparison are an estimate, not a lender quote.
 
 ## 3. Phase 4 members and permissions (M24)
 

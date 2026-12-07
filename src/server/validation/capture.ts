@@ -268,6 +268,9 @@ export const loanActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reminders"), enabled: z.boolean() }).strict(),
 ]);
 export const payoffSchema = z.object({ monthlyBudget: decimal }).strict();
+export const debtGuidanceSchema = z.object({ monthlyBudget: decimal, rates: z.record(z.string().uuid(), z.string().trim().max(8)).optional().nullable() }).strict();
+export const cashflowWarningQuery = z.object({ horizon: z.enum(["d7", "d30", "d90", "m12"]).optional(), scenarioId: z.string().uuid().optional() });
+export const goalCoachingQuery = z.object({ goalId: z.string().uuid().optional() });
 
 // ------------------------------------------------ M16 installments / BNPL
 

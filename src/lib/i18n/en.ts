@@ -92,6 +92,7 @@ export const en: Dictionary = {
     bankMessages: "Bank messages",
     receipts: "Receipts",
     merchants: "Merchants and rules",
+    advice: "Financial guidance",
     personalFinance: "Personal finance",
     installments: "Installments",
     loans: "Loans",

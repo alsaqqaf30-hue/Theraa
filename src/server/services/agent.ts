@@ -12,11 +12,13 @@ import { getEnv } from "../env";
 import { AppError, conflict, forbidden, notFound } from "../errors";
 import { runAssistant } from "./assistant";
 import { createBudget, listBudgets } from "./budgets";
+import { cashflowWarning, debtGuidance, goalCoaching } from "./coaching";
 import { captureOptions, listDrafts, postDraft, saveDrafts, type PreviewItem } from "./capture";
 import { createCommitment, upcomingOccurrences } from "./commitments";
 import { listAccounts, periodSummary, voidTransaction } from "./ledger";
 import { createTransfer, getTransactionDetail, searchTransactions } from "./ledger-ops";
 import { detectRecurring } from "./recurring";
+import { merchantReport } from "./reports";
 import { listWorkspacesForUser } from "./workspaces";
 
 /**
@@ -191,6 +193,34 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
+    name: "get_merchant_report",
+    description: "Merchants ranked by net spending (expenses minus refunds, posted only, base currency) for an inclusive date range, with transaction counts. Directory merchants merge their spellings; each raw description is listed with its count.",
+    input_schema: { type: "object", properties: { from: { type: "string", description: "YYYY-MM-DD" }, to: { type: "string", description: "YYYY-MM-DD" } }, required: ["from", "to"], additionalProperties: false },
+  },
+  {
+    name: "get_cashflow_warning",
+    description: "Explains the cash forecast: the first date the balance falls below the reserve, by how much, and the scheduled items (amount, date, source) that cause it; or the lowest point when there is no shortfall. Quote the amounts and dates it returns.",
+    input_schema: { type: "object", properties: { horizon: { type: "string", enum: ["d7", "d30", "d90", "m12"] } }, additionalProperties: false },
+  },
+  {
+    name: "get_debt_guidance",
+    description: "Compares avalanche (highest rate first) and snowball (smallest balance first) payoff for borrowed loans and credit cards at a fixed monthly budget. Returns months, payoff dates, total interest, stated assumptions and missingRates (debts with no known rate). Advisory only; ask the user for missing rates rather than guessing.",
+    input_schema: {
+      type: "object",
+      properties: {
+        monthlyBudget: { type: "string", description: "Decimal amount in the base currency, at least the sum of minimum payments" },
+        rates: { type: "object", description: "Optional annual rate in percent per debt id, e.g. {\"<id>\": \"24.5\"}", additionalProperties: { type: "string" } },
+      },
+      required: ["monthlyBudget"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_goal_coaching",
+    description: "For active savings goals: recent monthly pace, what is needed to finish on time, status, and options (raise monthly amount, move date, lower target) checked against the average monthly surplus. Advisory only; nothing is moved or changed.",
+    input_schema: { type: "object", properties: { goalId: { type: "string" } }, additionalProperties: false },
+  },
+  {
     name: "propose_transactions",
     description:
       "Propose 1-5 new expense/income entries. Creates NOTHING: the user sees a confirmation card; confirming saves them as drafts (and posts them only if the user also chooses to). Use category/account ids from the workspace context. Leave a field null when unknown and say so.",
@@ -280,6 +310,7 @@ How you work:
 - Answer in the user's language (Gulf Arabic or English, or mixed as they write). Be brief and concrete.
 - Every number you state must come from a tool result in this conversation. Name the period and scope with every figure ("posted entries only"). If data is missing, say so instead of estimating. Never invent transactions, balances or rates.
 - Reads: use get_summary, search_transactions, get_accounts, get_budgets, get_upcoming_commitments, get_recurring_candidates, get_drafts.
+- Guidance: get_merchant_report (where money goes by merchant), get_cashflow_warning (explain a projected shortfall with its amounts and dates), get_debt_guidance (avalanche vs snowball; if missingRates is not empty, say the comparison is incomplete and ask for those rates), get_goal_coaching (goal pace and options). Present guidance as options with their stated assumptions; it never moves money or changes a goal.
 - Changes: you cannot change anything yourself. Use a propose_* tool; the app shows the user a confirmation card and nothing happens until they press confirm. After proposing, tell the user to review and confirm the card. Do not claim something was saved, posted or created.
 - When a request is ambiguous (which account, which category, amount, currency, date, or whether it belongs to another workspace), ask one short question or propose with the field left null and say what is missing. "Yesterday/today" are in the workspace timezone given in the context.
 - Insights (comparisons, unusual items, budget suggestions, recurring payments) must cite the actual figures from both periods. Flag unusual items as "worth reviewing", never as fraud. Suggestions are advisory.
@@ -457,6 +488,41 @@ async function runTool(env: ToolEnv, name: string, raw: unknown): Promise<unknow
       const rows = await listDrafts(ctx);
       env.sources.push({ tool: name, label: ar ? "المسودات غير المرحّلة" : "Unposted drafts" });
       return rows.map((d) => ({ id: d.id, kind: d.kind, channel: d.channel, amount: d.amount, currency: d.currency, date: d.date, categoryId: d.categoryId, accountId: d.financialAccountId, description: d.description, missing: d.missing }));
+    }
+    case "get_merchant_report": {
+      const i = parse(z.object({ from: dateSchema, to: dateSchema }));
+      if (i.from > i.to) throw new ToolInputError("from must be on or before to");
+      need(ctx, "reports:read");
+      const r = await merchantReport(ctx, i.from, i.to, { limit: 20 });
+      env.sources.push({ tool: name, label: ar ? `تقرير التجار ${i.from} إلى ${i.to}` : `Merchant report ${i.from} to ${i.to}` });
+      return r;
+    }
+    case "get_cashflow_warning": {
+      const i = parse(z.object({ horizon: z.enum(["d7", "d30", "d90", "m12"]).optional() }));
+      need(ctx, "reports:read");
+      const r = await cashflowWarning(ctx, { horizon: i.horizon ?? "d30" });
+      env.sources.push({ tool: name, label: ar ? `توقع التدفق النقدي حتى ${r.to}` : `Cash-flow forecast to ${r.to}` });
+      const { causes, inflowsBefore, ...rest } = r;
+      return { ...rest, causes: causes.slice(0, 10), inflowsBefore: inflowsBefore.slice(0, 10) };
+    }
+    case "get_debt_guidance": {
+      const i = parse(z.object({ monthlyBudget: z.string().max(20), rates: z.record(z.string(), z.string().max(8)).optional() }));
+      need(ctx, "reports:read");
+      try {
+        const r = await debtGuidance(ctx, i);
+        env.sources.push({ tool: name, label: ar ? "مقارنة سداد الديون (قروض وبطاقات)" : "Debt payoff comparison (loans and cards)" });
+        return r;
+      } catch (e) {
+        if (e instanceof AppError && e.status === 400) throw new ToolInputError(`${e.message}: ${JSON.stringify(e.details ?? null)}`);
+        throw e;
+      }
+    }
+    case "get_goal_coaching": {
+      const i = parse(z.object({ goalId: uuid.optional() }));
+      need(ctx, "budgets:read");
+      const r = await goalCoaching(ctx, { goalId: i.goalId ?? null });
+      env.sources.push({ tool: name, label: ar ? "إرشاد الأهداف (اقتراحات فقط)" : "Goal coaching (advisory)" });
+      return r;
     }
     case "propose_transactions": {
       const i = parse(
