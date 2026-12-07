@@ -647,3 +647,14 @@ export const receiptFileSchema = z
   .strict();
 export const receiptAttachSchema = z.object({ transactionId: uuid }).strict();
 export const receiptQuerySchema = z.object({ q: z.string().max(100).optional(), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), format: z.enum(["json", "csv"]).optional() }).strict();
+
+// ------------------------------------------------------------------ M06-F13 merchants, M10-F06 rules
+const opt = (n: number) => z.string().trim().max(n).nullish();
+export const merchantCreateSchema = z.object({ name: z.string().trim().min(1).max(80), aliases: z.array(z.string().trim().min(1).max(80)).max(20).optional(), aliasesText: z.string().max(800).optional(), phone: opt(30), website: opt(200), notes: opt(300) }).strict();
+export const merchantUpdateSchema = z
+  .object({ name: z.string().trim().min(1).max(80).optional(), addAliases: z.array(z.string().trim().min(1).max(80)).max(20).optional(), removeAliasIds: z.array(uuid).max(50).optional(), alias: z.string().trim().min(1).max(80).optional(), phone: opt(30), website: opt(200), notes: opt(300) })
+  .strict();
+export const ruleCreateSchema = z
+  .object({ merchantId: uuid.nullish(), phrase: opt(80), kind: z.enum(["expense", "income"]).nullish(), categoryId: uuid.nullish(), financialAccountId: uuid.nullish(), priority: z.number().int().min(1).max(1000).optional() })
+  .strict();
+export const ruleToggleSchema = z.object({ active: z.boolean() }).strict();

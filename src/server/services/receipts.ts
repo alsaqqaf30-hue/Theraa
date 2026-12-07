@@ -10,6 +10,7 @@ import { conflict, notFound, validationFailed } from "../errors";
 import { addDays } from "@/lib/capture/parse";
 import { discardDraft, draftView, saveDrafts, type DraftView } from "./capture";
 import { workspaceMoneySettings } from "./ledger";
+import { applyRules } from "./merchants";
 import { checkFile, runTranscriber, visionTranscriber, type MediaType, type Transcribe } from "./vision";
 
 /**
@@ -50,6 +51,8 @@ export interface ReceiptView {
 }
 
 async function suggestCategory(ctx: WorkspaceContext, f: ReceiptFields) {
+  const rule = f.merchant ? await applyRules(ctx, f.merchant, "expense") : null;
+  if (rule?.categoryId) return { id: rule.categoryId, reason: "rule" };
   const word = (f.merchant ?? "").split(/\s+/).find((w) => w.length >= 3);
   if (word) {
     const rows = (await getDb().execute(sql`

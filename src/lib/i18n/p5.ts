@@ -25,6 +25,7 @@ export const p5Ar = {
     date_assumed: "لم يُذكر تاريخ؛ استُخدم اليوم بتوقيت المساحة",
     workspace_mentioned: "ذكرتَ مساحة؛ تأكد من المساحة المختارة",
     account_assumed: "اختير الحساب الوحيد المتاح؛ تأكد منه",
+    rule_applied: "طُبّقت إحدى قواعدك على الفئة أو الحساب",
     fx_rate_needed: "عملة أجنبية: أدخل سعر الصرف قبل الترحيل",
   },
   capture: {
@@ -668,6 +669,15 @@ export const p5Ar = {
     templateName: "اسم القالب", saveTemplate: "حفظ أهداف الشهر كقالب", applyTo: "تطبيق على شهر", workspace: "مساحة العمل", preview: "معاينة", applyNow: "تطبيق", matched: "مطابقة", unmatched: "لا توجد فئة مطابقة", templateNote: "ينسخ الأهداف فقط، لا ينسخ أي حركة.",
     savingsTarget: "هدف الادخار الشهري", run: "احسب", planned: "الادخار المخطط", gap: "الفرق عن الهدف", meets: "يحقق الهدف", misses: "لا يحقق الهدف", days: "الأيام",
   },
+  merchants: {
+    title: "التجار والقواعد",
+    subtitle: "وحّد أسماء التاجر المختلفة، واكتب قواعد تحدد الفئة أو الحساب تلقائياً. القاعدة تغلب الاقتراح الآلي ولا تتجاوز التحقق.",
+    directory: "دليل التجار", add: "إضافة تاجر", name: "الاسم", aliases: "أسماء أخرى (افصل بفاصلة)", phone: "الهاتف", website: "الموقع", notes: "ملاحظات",
+    spellings: "كيف يظهر في عملياتك", spent: "المصروف خلال 12 شهراً", count: "عدد العمليات", addAlias: "اسم آخر", save: "حفظ", remove: "حذف", none: "لا يوجد تجار بعد",
+    suggestions: "أسماء متكررة غير موجودة في الدليل", addAsMerchant: "إضافة للدليل",
+    rules: "القواعد", noRules: "لا توجد قواعد", newRule: "قاعدة جديدة", merchant: "التاجر", phrase: "أو كلمة في الوصف", category: "الفئة", account: "الحساب", priority: "الأولوية (الأقل أولاً)",
+    on: "مفعّلة", off: "متوقفة", enable: "تفعيل", disable: "إيقاف", any: "—",
+  },
   receipts: {
     title: "الإيصالات",
     subtitle: "صوّر الإيصال أو ارفع صورة أو PDF أو اكتب نصه. نقرأ المبالغ ونقترح الفئة، ونربطه بعملية موجودة بدل تكرارها.",
@@ -679,7 +689,7 @@ export const p5Ar = {
     status: { review: "مسودة للمراجعة", match_suggested: "قد تكون مسجلة مسبقاً", matched: "مرتبط بعملية", dismissed: "مُهمل" },
     merchant: "التاجر", date: "التاريخ", ref: "الرقم", subtotal: "قبل الضريبة", vat: "الضريبة", tip: "البقشيش", discount: "الخصم", total: "الإجمالي", items: "البنود",
     ok: "المجاميع متطابقة", mismatch: "المجاميع لا تتطابق: راجعها", itemsMismatch: "مجموع البنود لا يطابق الإيصال", assumedCurrency: "العملة غير مطبوعة: افترضنا عملة المساحة",
-    suggested: "الفئة المقترحة", reason: { history: "من عملياتك السابقة لهذا التاجر", merchant_words: "من اسم التاجر" },
+    suggested: "الفئة المقترحة", reason: { rule: "من قاعدتك", history: "من عملياتك السابقة لهذا التاجر", merchant_words: "من اسم التاجر" },
     candidates: "هل هي هذه العملية؟", attach: "نعم، اربط الإيصال بها", noMatch: "لا، أنشئ مسودة", review: "مراجعة المسودة وترحيلها", dismiss: "إهمال", unknown: "غير معروف",
   },
   sms: {
@@ -1068,6 +1078,7 @@ export const p5En: P5Dictionary = {
     date_assumed: "No date said; today (workspace time) used",
     workspace_mentioned: "You mentioned a workspace; check the selected one",
     account_assumed: "The only available account was chosen; check it",
+    rule_applied: "One of your rules set the category or account",
     fx_rate_needed: "Foreign currency: enter the exchange rate before posting",
   },
   capture: {
@@ -1711,6 +1722,15 @@ export const p5En: P5Dictionary = {
     templateName: "Template name", saveTemplate: "Save this month's targets as a template", applyTo: "Apply to month", workspace: "Workspace", preview: "Preview", applyNow: "Apply", matched: "Matched", unmatched: "No matching category", templateNote: "Copies targets only, never transactions.",
     savingsTarget: "Monthly savings target", run: "Calculate", planned: "Planned savings", gap: "Gap to target", meets: "Meets the target", misses: "Misses the target", days: "Days",
   },
+  merchants: {
+    title: "Merchants and rules",
+    subtitle: "Unify a merchant's different spellings and write rules that set the category or account automatically. A rule beats automatic suggestions and never skips validation.",
+    directory: "Merchant directory", add: "Add merchant", name: "Name", aliases: "Other spellings (comma separated)", phone: "Phone", website: "Website", notes: "Notes",
+    spellings: "How it appears in your transactions", spent: "Spent in 12 months", count: "Transactions", addAlias: "Another spelling", save: "Save", remove: "Delete", none: "No merchants yet",
+    suggestions: "Repeated names not in the directory", addAsMerchant: "Add to directory",
+    rules: "Rules", noRules: "No rules", newRule: "New rule", merchant: "Merchant", phrase: "or a word in the description", category: "Category", account: "Account", priority: "Priority (lowest first)",
+    on: "On", off: "Off", enable: "Turn on", disable: "Turn off", any: "—",
+  },
   receipts: {
     title: "Receipts",
     subtitle: "Take a photo, upload an image or PDF, or type the receipt. We read the amounts, suggest a category, and link it to an existing payment instead of duplicating it.",
@@ -1722,7 +1742,7 @@ export const p5En: P5Dictionary = {
     status: { review: "Draft to review", match_suggested: "May already be recorded", matched: "Linked to a payment", dismissed: "Dismissed" },
     merchant: "Merchant", date: "Date", ref: "Number", subtotal: "Subtotal", vat: "VAT", tip: "Tip", discount: "Discount", total: "Total", items: "Items",
     ok: "Totals agree", mismatch: "Totals do not agree: check them", itemsMismatch: "Items do not add up to the receipt", assumedCurrency: "No currency printed: the workspace currency was assumed",
-    suggested: "Suggested category", reason: { history: "from your past payments to this merchant", merchant_words: "from the merchant name" },
+    suggested: "Suggested category", reason: { rule: "from your rule", history: "from your past payments to this merchant", merchant_words: "from the merchant name" },
     candidates: "Is it this payment?", attach: "Yes, attach the receipt", noMatch: "No, create a draft", review: "Review and post the draft", dismiss: "Dismiss", unknown: "unknown",
   },
   sms: {

@@ -512,6 +512,21 @@ Claude vision model and then read by the same deterministic reader; the model ne
 Tests: `tests/unit/receipt-parse.test.ts` (5), `tests/integration/receipts.test.ts` (9), E2E in `e2e/agent.spec.ts`;
 screenshot `docs/screenshots/m09-01-receipts-ar.png`.
 
+## 2t. Merchant directory and user rules (M06-F13, M10-F06, added 2026-12-07)
+
+Page `/app/w/{id}/merchants` (nav "التجار والقواعد"). Pure matcher `src/lib/capture/merchant.ts` (normalisation, rule precedence),
+service `src/server/services/merchants.ts`, tables `merchants`, `merchant_aliases`, `automation_rules` (migration 0032).
+API `/api/v1/workspaces/{id}/merchants` (GET list + suggestions, POST), `/merchants/{id}` (PATCH aliases/details, DELETE),
+`/rules` (GET, POST), `/rules/{id}` (PATCH active, DELETE).
+
+| ID | Status | Notes |
+|---|---|---|
+| M06-F13 merchant directory | BUILT + TESTED | One merchant with several spellings ("CARREFOUR MOE #123 DUBAI", "Carrefour Mall of the Emirates") and optional phone/website/notes; 12-month count and spend per merchant; transaction descriptions are never changed; a spelling belongs to one merchant only; repeated unmapped names are suggested |
+| M10-F06 user rules | BUILT + TESTED | Merchant or phrase → category and/or account, priority 1–1000 (lowest first, then the most specific phrase). Applied in typed/voice/WhatsApp previews (`rule_applied` warning), bank SMS drafts, receipt suggestions (reason "rule") and statement import rows. A rule beats parser keywords, history and AI suggestions; account words the user typed still win. A wrong-kind category is refused when saving; an archived category/account is ignored at use; posting runs all normal checks |
+
+Tests: `tests/unit/merchant-norm.test.ts` (2), `tests/integration/merchants.test.ts` (5), E2E in `e2e/agent.spec.ts`;
+screenshot `docs/screenshots/m06-02-merchants-rules-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
@@ -527,7 +542,7 @@ screenshot `docs/screenshots/m09-01-receipts-ar.png`.
 
 ## 4. Not done, by name
 
-- Phase 1: void **restore**; editing transfers/refunds (void and re-enter instead); refunds of income; transfer between two non-base currencies; merchant directory (M06-F13); attachments (M06-F15).
+- Phase 1: void **restore**; editing transfers/refunds (void and re-enter instead); refunds of income; transfer between two non-base currencies; attachments (M06-F15, needs storage D09).
 - Phase 2: PDF statements, statement OCR and multi-page PDF extraction (M07-F01/F04, F10 for PDF) need a PDF/OCR provider and storage (D09). CSV/Excel import and the Google Sheet wizard are built (§2q).
 - Phase 3: daily/custom recurrence; reschedule one occurrence; recurring detection; trial/renewal alerts; auto-post; recurring analytics beyond annualised cost; commitments are not shown inside the budget screen.
 - Phase 4: ownership transfer with re-authentication; family shared workspace; per-account/category permission scoping; approval thresholds; real invitation email (needs D09); after signing in, the invite link must be opened again (no automatic return).

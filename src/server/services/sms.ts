@@ -9,6 +9,7 @@ import { getDb } from "../db/client";
 import { captureDrafts, financialAccounts, smsExtractions, smsSettings, type SmsFields } from "../db/schema";
 import { conflict, notFound, validationFailed } from "../errors";
 import { draftView, saveDrafts, updateDraft, type DraftView } from "./capture";
+import { applyRules } from "./merchants";
 import { checkFile, runTranscriber, visionTranscriber, type Transcribe } from "./vision";
 
 /**
@@ -98,13 +99,15 @@ export async function extractFromText(ctx: WorkspaceContext, input: { text: stri
     let draftId: string | null = null;
     if (a.noTransaction) status = "no_transaction";
     else if (a.kind === "purchase" || a.kind === "deposit") {
-      const account = candidates.length === 1 ? candidates[0] : null;
+      const kind = a.kind === "purchase" ? "expense" : "income";
+      const rule = await applyRules(ctx, `${a.merchant ?? ""} ${message}`, kind);
+      const account = candidates.length === 1 ? candidates[0] : !candidates.length && rule?.accountId ? (accounts.find((x) => x.id === rule.accountId) ?? null) : null;
       // A missing currency is taken from the matched account only; otherwise it stays empty.
       const currency = a.currency ?? account?.currency ?? null;
       const [d] = await saveDrafts(
         ctx,
         channel,
-        [{ kind: a.kind === "purchase" ? "expense" : "income", amount: a.amount, currency, date: a.date, financialAccountId: account?.id ?? null, description: (a.merchant ?? (a.kind === "deposit" ? "إيداع" : "عملية بطاقة")).slice(0, 200) }],
+        [{ kind, amount: a.amount, currency, date: a.date, categoryId: rule?.categoryId ?? null, financialAccountId: account?.id ?? null, description: (a.merchant ?? (a.kind === "deposit" ? "إيداع" : "عملية بطاقة")).slice(0, 200) }],
         `sms:${hash}`,
         request,
       );

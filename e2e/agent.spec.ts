@@ -565,3 +565,20 @@ test("receipts: typed receipt reads 100 + 5 VAT as 105 with a suggested category
   await item.getByTestId("rcpt-review").click();
   await expect(page.getByTestId("draft-list")).toContainText("SPINNEYS JUMEIRAH");
 });
+
+test("merchants and rules: two spellings under one merchant; a rule is listed with its priority", async () => {
+  await page.goto(`/app/w/${ws}/merchants`);
+  await expect(page.getByTestId("merchants-page")).toBeVisible();
+  await page.getByTestId("merchant-form-name").fill("مطعم السعادة");
+  await page.getByTestId("merchant-form-aliasesText").fill("SAADA REST, مطعم السعاده فرع 2");
+  await page.getByTestId("merchant-form-submit").click();
+  const m = page.getByTestId("merchant-item").filter({ hasText: "مطعم السعادة" });
+  await expect(m).toBeVisible();
+  await expect(m.locator(".chip")).toHaveCount(2);
+  await page.getByTestId("rule-form-merchantId").selectOption({ label: "مطعم السعادة" });
+  await page.getByTestId("rule-form-categoryId").selectOption({ label: "المطاعم" });
+  await page.getByTestId("rule-form-priority").fill("10");
+  await page.getByTestId("rule-form-submit").click();
+  await expect(page.getByTestId("rule-item").filter({ hasText: "مطعم السعادة" })).toContainText("#10");
+  await page.screenshot({ path: `${SHOTS}/m06-02-merchants-rules-ar.png`, fullPage: true });
+});

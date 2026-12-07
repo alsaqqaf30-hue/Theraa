@@ -24,3 +24,4 @@ export * from "./budgetplan";
 export * from "./statements";
 export * from "./sms";
 export * from "./receipts";
+export * from "./merchants";

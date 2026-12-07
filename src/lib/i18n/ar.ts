@@ -89,6 +89,7 @@ export const ar = {
     importStatement: "استيراد كشف",
     bankMessages: "رسائل البنك",
     receipts: "الإيصالات",
+    merchants: "التجار والقواعد",
     personalFinance: "المالية الشخصية",
     installments: "التقسيط",
     loans: "القروض",

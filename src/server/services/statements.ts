@@ -15,6 +15,7 @@ import { reconcile } from "./accounts";
 import { accountForPosting, assertCategory, buildCaptureLines, postTransaction, voidTransaction, workspaceMoneySettings } from "./ledger";
 import { setTarget } from "./budgetplan";
 import { ensureCategory } from "./loans";
+import { applyRules, compiledRules } from "./merchants";
 
 /**
  * M07 statement import (CSV / XLSX). A file becomes a staged job; nothing reaches the ledger until the
@@ -265,6 +266,13 @@ async function stage(tx: DbExecutor, ctx: WorkspaceContext, importId: string) {
       .where(and(eq(statementRows.tenantId, ctx.tenantId), eq(statementRows.status, "posted"), inArray(statementRows.fingerprint, printList), ne(statementRows.importId, importId)));
     for (const r of rows) if (r.fp) prior.add(r.fp);
   }
+  const rules = await compiledRules(ctx, tx);
+  const ruleCats = new Map<number, string | null>();
+  for (const [i, r] of ex.rows.entries()) {
+    if (!rules.length || r.amountMinor === null || !r.description) continue;
+    const hit = await applyRules(ctx, r.description, r.amountMinor < 0n ? "expense" : "income", tx, rules);
+    ruleCats.set(i, hit?.categoryId ?? null);
+  }
   const values = ex.rows.map((r, i) => {
     let status = r.issues.length ? "pending" : "approved";
     let matched: string | null = null;
@@ -297,6 +305,7 @@ async function stage(tx: DbExecutor, ctx: WorkspaceContext, importId: string) {
       issues,
       fingerprint: prints[i],
       matchedTransactionId: matched,
+      categoryId: ruleCats.get(i) ?? null,
     };
   });
   for (let i = 0; i < values.length; i += 500) if (values.slice(i, i + 500).length) await tx.insert(statementRows).values(values.slice(i, i + 500));

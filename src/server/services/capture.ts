@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { matchRule, type CompiledRule } from "@/lib/capture/merchant";
 import { norm, parseCapture, todayIn, type ParseWarning } from "@/lib/capture/parse";
 import { Money, isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import { recordAudit, type RequestMeta } from "../audit/audit";
@@ -8,6 +9,7 @@ import { getDb, type DbExecutor } from "../db/client";
 import { captureDrafts, categories, financialAccounts, spendCheckins } from "../db/schema";
 import { conflict, notFound, validationFailed } from "../errors";
 import { markOccurrencePaid, releaseOccurrenceDraft } from "./commitments";
+import { compiledRules } from "./merchants";
 import { parseAmountMinor, postCapturedTransaction, validateRate, workspaceMoneySettings } from "./ledger";
 
 /**
@@ -33,7 +35,7 @@ export interface PreviewItem {
   categoryId: string | null;
   financialAccountId: string | null;
   description: string;
-  warnings: (ParseWarning | "account_assumed" | "fx_rate_needed")[];
+  warnings: (ParseWarning | "account_assumed" | "fx_rate_needed" | "rule_applied")[];
   missing: MissingField[];
 }
 
@@ -42,6 +44,8 @@ export interface CaptureOptions {
   accounts: { id: string; name: string; kind: string; currency: string }[];
   baseCurrency: string;
   timezone: string;
+  /** User rules (M10-F06), applied before parser keywords. */
+  rules?: CompiledRule[];
 }
 
 export async function captureOptions(ctx: WorkspaceContext, db: DbExecutor = getDb()): Promise<CaptureOptions> {
@@ -57,7 +61,7 @@ export async function captureOptions(ctx: WorkspaceContext, db: DbExecutor = get
     .from(financialAccounts)
     .where(and(eq(financialAccounts.tenantId, ctx.tenantId), isNull(financialAccounts.archivedAt)))
     .orderBy(asc(financialAccounts.displayOrder), asc(financialAccounts.createdAt));
-  return { categories: cats, accounts: accs, baseCurrency: base, timezone };
+  return { categories: cats, accounts: accs, baseCurrency: base, timezone, rules: await compiledRules(ctx, db) };
 }
 
 const HINT_KINDS: Record<string, string[]> = {
@@ -80,11 +84,18 @@ export function missingOf(i: { amount: string | null; currency: string | null; d
 export function resolvePreview(text: string, opts: CaptureOptions, now?: Date): PreviewItem[] {
   const parsed = parseCapture(text, { timeZone: opts.timezone, defaultCurrency: opts.baseCurrency, now });
   return parsed.map((p) => {
+    const warnings: PreviewItem["warnings"] = [...p.warnings];
+    // A user rule wins over the parser's keyword guess; a rule category of the wrong kind is ignored.
+    const rule = matchRule(opts.rules ?? [], p.description, p.kind);
+    const ruleCat = rule?.categoryId ? opts.categories.find((c) => c.id === rule.categoryId && c.kind === p.kind) : undefined;
+    const ruleAcc = rule?.accountId ? opts.accounts.find((a) => a.id === rule.accountId) : undefined;
+    if (ruleCat || ruleAcc) warnings.push("rule_applied");
     const cat =
+      ruleCat ??
       p.categoryKeys.map((k) => opts.categories.find((c) => c.systemKey === k && c.kind === p.kind)).find(Boolean) ??
       opts.categories.find((c) => c.kind === p.kind && p.description && norm(p.description).includes(norm(c.nameAr)));
-    const warnings: PreviewItem["warnings"] = [...p.warnings];
-    let account = opts.accounts.find((a) => p.accountWords.some((w) => w.length >= 3 && norm(a.name).includes(w)));
+    // Words the user said about the account beat the rule; the rule beats hints and assumptions.
+    let account = opts.accounts.find((a) => p.accountWords.some((w) => w.length >= 3 && norm(a.name).includes(w))) ?? ruleAcc;
     if (!account && p.accountHint) {
       const byHint = opts.accounts.filter((a) => HINT_KINDS[p.accountHint!].includes(a.kind));
       if (byHint.length === 1) account = byHint[0];
