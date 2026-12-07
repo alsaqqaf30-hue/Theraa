@@ -556,3 +556,24 @@ export const accountOrderSchema = z.object({ ids: z.array(uuid).min(1).max(200) 
 export const historyQuerySchema = z.object({ from: date, to: date });
 export const reconcileSchema = z.object({ statementDate: date, statementBalance: z.string().trim().min(1).max(32), adjust: z.boolean().optional(), fxRate: z.string().max(24).nullish() }).strict();
 export const pendingSchema = z.object({ pending: z.boolean() }).strict();
+
+// ------------------------------------------------ M12 budget planning
+
+const monthStr = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+export const budgetPlanQuerySchema = z.object({
+  view: z.enum(["month", "year", "averages", "periods", "envelopes", "suggest", "templates", "scenario"]),
+  month: monthStr.optional(),
+  year: z.coerce.number().int().optional(),
+  from: z.string().max(10).optional(),
+  to: z.string().max(10).optional(),
+  categoryId: uuid.optional(),
+  savingsTarget: z.string().max(32).optional(),
+});
+export const targetSchema = z.object({ categoryId: uuid, month: monthStr.nullish(), amount: z.string().trim().max(32).nullish(), snoozed: z.boolean().optional() }).strict();
+export const periodBudgetSchema = z.object({ categoryId: uuid, period: z.enum(["week", "year", "custom"]), startDate: date, endDate: date.nullish(), amount: decimal }).strict();
+export const allocateSchema = z.object({ month: monthStr, categoryId: uuid, amount: z.string().trim().min(1).max(32) }).strict();
+export const moveAllocationSchema = z.object({ month: monthStr, fromCategoryId: uuid, toCategoryId: uuid, amount: decimal }).strict();
+export const monthOnlySchema = z.object({ month: monthStr }).strict();
+export const envelopePolicySchema = z.object({ categoryId: uuid, policy: z.enum(["reset", "carry", "refill"]), refill: z.string().trim().max(32).nullish() }).strict();
+export const templateSaveSchema = z.object({ name: z.string().trim().min(1).max(80), month: monthStr }).strict();
+export const templateApplySchema = z.object({ month: monthStr, workspaceId: uuid.nullish(), apply: z.boolean() }).strict();

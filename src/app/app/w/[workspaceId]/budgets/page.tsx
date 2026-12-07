@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { BudgetCard, NewBudgetPanel, type BudgetCardData } from "@/components/budget/BudgetUI";
 import { currentMonthIn } from "@/lib/budget/status";
@@ -63,6 +64,7 @@ export default async function BudgetsPage({
   return (
     <div className="space-y-6" data-testid="budgets-page" data-month={month}>
       <PageHeader title={t.budgets.title} subtitle={`${ws.displayName} · ${t.budgets.subtitle}`} />
+      <Link href={`/app/w/${ctx.tenantId}/budgets/plan?month=${month}`} className="btn-secondary inline-flex" data-testid="open-plan">{t.p5.plan.open}</Link>
 
       <form method="get" className="card flex flex-wrap items-end gap-3 p-4 sm:p-5" data-testid="budget-month-form">
         <div className="min-w-0 flex-1">

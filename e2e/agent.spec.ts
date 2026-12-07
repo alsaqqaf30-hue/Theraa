@@ -450,6 +450,30 @@ test("accounts: debit card linked to a bank; pending then cleared; a matching st
   await page.screenshot({ path: `${SHOTS}/m05-01-account-reconcile-ar.png`, fullPage: true });
 });
 
+test("budget planning: standing target, annual 12×, envelopes assign without moving cash, savings scenario", async () => {
+  await page.goto(`/app/w/${ws}/budgets`);
+  await page.getByTestId("open-plan").click();
+  await expect(page.getByTestId("plan-page")).toBeVisible();
+  await page.getByTestId("target-form-categoryId").selectOption({ index: 1 });
+  await page.getByTestId("target-form-amount").fill("500");
+  await page.getByTestId("target-form-submit").click();
+  await expect(page.getByTestId("target-form-msg")).toHaveText("تم");
+  await expect(page.getByTestId("plan-total-expense")).not.toHaveText("0.00");
+  await page.screenshot({ path: `${SHOTS}/m12-01-budget-plan-ar.png`, fullPage: true });
+  await page.getByTestId("plan-tab-year").click();
+  await expect(page.getByTestId("plan-annual").filter({ hasText: "6000.00" }).first()).toBeVisible();
+  await page.getByTestId("plan-tab-envelopes").click();
+  const available = (await page.getByTestId("env-available").textContent())!;
+  await page.getByTestId("env-allocate-amount").fill("100");
+  await page.getByTestId("env-allocate-submit").click();
+  await expect(page.getByTestId("env-assigned")).toHaveText("100.00");
+  await expect(page.getByTestId("env-available")).toHaveText(available);
+  await page.getByTestId("plan-tab-scenario").click();
+  await page.getByTestId("scn-goal").fill("100");
+  await page.getByTestId("scn-run").click();
+  await expect(page.getByTestId("scn-verdict")).toBeVisible();
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

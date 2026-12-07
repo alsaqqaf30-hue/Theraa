@@ -406,6 +406,35 @@ Pages: `/app/w/{id}/accounts` (groups, last four, debit cards, order, archive/re
 
 Tests: `tests/integration/accounts.test.ts` (8), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m05-01-account-reconcile-ar.png`.
 
+## 2p. Budget planning (M12, added 2026-12-07)
+
+Page `/app/w/{id}/budgets/plan` (tabs: month, year, envelopes, other periods, averages, templates, savings scenario; linked from
+the Budgets page). Service `src/server/services/budgetplan.ts`; tables `category_targets`, `period_budgets`, `envelope_allocations`,
+`envelope_policies`, `envelope_rollovers`, `budget_templates` (migration 0028). API `/api/v1/workspaces/{id}/budget-plan`
+(GET `view=month|year|averages|periods|envelopes|suggest|templates|scenario`), `targets` (PUT), `periods` (+`/{id}` DELETE),
+`envelopes` (+`/move`, `/apply`, `/policy`, `/rollover`), `templates` (+`/{id}` preview/apply).
+
+| ID | Status | Notes |
+|---|---|---|
+| M12-F01 expense targets | BUILT + TESTED | Monthly budget per category (Budgets page) plus standing monthly targets; 1000 groceries shows in its month only |
+| M12-F02 income targets | BUILT + TESTED | Target 12000 vs actual 11000 shown apart (variance −1000) |
+| M12-F03 annual | BUILT + TESTED | 500 standing → 6000; with a seasonal 900 and a snoozed month → 5900 |
+| M12-F04 periods | BUILT + TESTED | Weekly/annual/custom budgets use their own dates; never added to the month |
+| M12-F05 averages | BUILT + TESTED | 100 + 0 + 200 over three months → average 100 |
+| M12-F06 actual vs target | BUILT + TESTED | 120 vs 100 → +20, +20%, 120% |
+| M12-F07 hierarchy | BUILT + TESTED | Children 100 + 200 → parent 300 (labelled "sum of sub-categories"); totals add top-level only |
+| M12-F08 progress | BUILT + TESTED | Existing Budgets page (125 vs 100 → 125%, 25 over) |
+| M12-F09 zero-based | BUILT + TESTED | Cash 1000, assigned 700 → 300 unassigned; no transaction created; over-assigning refused |
+| M12-F10 auto-allocation | BUILT + TESTED | Suggest (preview) then apply; second apply adds nothing |
+| M12-F11 move | BUILT + TESTED | Move 50 between envelopes; bank cash unchanged |
+| M12-F12 rollover | BUILT + TESTED | Carry: 100 − 80 = 20 into next month, once; refill sets next month to the refill amount; reset does nothing |
+| M12-F13 alerts | BUILT + TESTED | Existing M11-F15 budget alerts (80/100%, no duplicates) |
+| M12-F14 templates | BUILT + TESTED | Save a month's targets; preview then apply to another month or another workspace (match by id, system key, then name); no transactions copied |
+| M12-F15 snooze/seasonal | BUILT + TESTED | Snoozing July leaves August intact; a December override changes December only |
+| M12-F16 savings scenario | BUILT + TESTED | Prorated by covered days ÷ days in month: 15–28 Feb 2027 = 14/28; rule shown on the page |
+
+Tests: `tests/integration/budgetplan.test.ts` (12), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m12-01-budget-plan-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
