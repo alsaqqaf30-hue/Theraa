@@ -347,6 +347,17 @@ async function storeAction(env: ToolEnv, type: ActionType, payload: unknown, sum
   return { actionId: row.id, status: "awaiting_user_confirmation", note: "Nothing has been changed. The user must confirm the card in the app." };
 }
 
+/**
+ * A transfer proposal from a deterministic command (WhatsApp "حوّل 500 من … إلى …", M11-F09). Same pending
+ * action and confirm path as the agent's propose_transfer: nothing posts until the user confirms.
+ */
+export async function proposeTransferAction(ctx: WorkspaceContext, input: { fromAccountId: string; toAccountId: string; amount: string; date: string; description?: string | null }, summary: string[], now = new Date()) {
+  if (!ctx.permissions.has("transactions:post")) throw forbidden("Transfers need posting permission");
+  const env: ToolEnv = { ctx, locale: "ar", now, sources: [], actions: [] };
+  await storeAction(env, "create_transfer", { fromAccountId: input.fromAccountId, toAccountId: input.toAccountId, amount: input.amount, date: input.date, description: input.description ?? null }, summary);
+  return env.actions[0];
+}
+
 function need(ctx: WorkspaceContext, p: Parameters<WorkspaceContext["permissions"]["has"]>[0]) {
   if (!ctx.permissions.has(p)) throw new ToolInputError(`The user does not have permission "${p}" in this workspace.`);
 }

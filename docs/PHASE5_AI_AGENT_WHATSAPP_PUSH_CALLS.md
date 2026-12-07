@@ -72,9 +72,26 @@ Safety switches: live sends and calls reach **only** `CHANNEL_TEST_ALLOWLIST` nu
 
 ## 5. Not done in this round
 
-Registry items still open in these modules: M10-F06 user rules, M10-F12 cash-flow
-explanation, M10-F13 debt guidance, M10-F14 goal coaching (no goals/debts modules yet), M11-F09 transfer command by
-text (the agent can propose a transfer), M11-F10 receipt photos/OCR (Phase 2), provider cost controls and delivered/read dashboards (M11-F19 partial: retries done, see below).
+Registry items still open in these modules: provider cost controls and delivered/read dashboards (M11-F19 partial: retries done, see below).
+Since closed (2026-12-07): M10-F06 rules (see the operations doc §2t), M10-F12/F13/F14 guidance (§2u, also agent
+read tools), and M11-F09/F10 below.
+
+**M11-F09 transfer command (2026-12-07):** «حوّل 500 من الجاري إلى التوفير» / "transfer 200 from Cash to Savings"
+(`src/lib/capture/transfer.ts`, `handleTransfer` in `services/whatsapp.ts`). Both accounts must be named and found
+by name (never guessed; an ambiguous name counts as missing), in the same currency, and the user needs
+`transactions:post`. Then a «تأكيد / إلغاء» card is sent; the transfer posts only on «تأكيد», once, through the same
+pending-action path as the AI agent. Missing amount/source/destination → nothing is created and the reply lists the
+account names; two currencies → "use the transfer screen in the app"; no posting permission → refused.
+
+**M11-F10 receipt and bank-alert photos (2026-12-07):** a WhatsApp image is downloaded from Meta (live mode only,
+≤ 8 MB, JPEG/PNG/WebP checked by file signature), transcribed once by the Claude vision model (`ANTHROPIC_API_KEY`) and
+not stored. Text that reads like bank alerts goes to the bank-message reader (OTP/balance-only → nothing); otherwise it
+becomes a receipt + draft (or a match suggestion). PDFs/documents are not read over WhatsApp: the reply points to the
+in-app upload (statements carry account details). Replies never echo card/account digits (names are masked). Without
+the key the user is told to use the app. Simulation: the simulator's «صورة» type takes the text a photo would be read
+as (محاكاة فقط). Tests: `tests/unit/transfer-command.test.ts` (2), `tests/integration/whatsapp-transfer-media.test.ts`
+(5, live path with stubbed Meta + vision), E2E in `e2e/phase5.spec.ts`. **Not verified against real Meta media
+download or the real vision model** (no keys).
 
 **M11-F19 send retries (2026-12-06):** a WhatsApp send that fails for a transient reason (network, HTTP 429, 5xx,
 Meta throttling codes) is retried up to 3 attempts with backoff (0.5 s, 2 s); a permanent failure (other 4xx: bad

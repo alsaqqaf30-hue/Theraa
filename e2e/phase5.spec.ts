@@ -197,6 +197,22 @@ test("WhatsApp (simulation only): forged rejected, unknown number sees nothing, 
   await expect(page.getByTestId("draft-card").filter({ hasText: "واتساب" })).toHaveCount(1);
 });
 
+test("WhatsApp (simulation only): a receipt photo becomes a draft; a transfer without a destination creates nothing", async () => {
+  await page.goto("/app/settings/whatsapp");
+  await page.getByTestId("sim-from").fill("+971500000777");
+  await page.getByTestId("sim-forge").uncheck();
+  await page.getByTestId("sim-type").selectOption("image");
+  await page.getByTestId("sim-body").fill("Corner Shop\n05/12/2026\nChips 7.50\nTotal 7.50");
+  await page.getByTestId("sim-send").click();
+  await expect(page.getByTestId("sim-result")).toContainText("receipt_draft");
+  await page.getByTestId("sim-type").selectOption("text");
+  await page.getByTestId("sim-body").fill("حول 100 من الجاري");
+  await page.getByTestId("sim-send").click();
+  await expect(page.getByTestId("sim-result")).toContainText("transfer_incomplete");
+  await page.goto(`/app/w/${ws}/receipts`);
+  await expect(page.getByText("Corner Shop").first()).toBeVisible();
+});
+
 test("reminders: off by default; 10:00 Dubai in-app reminder answered once; call disabled", async () => {
   await page.goto("/app/settings/reminders");
   await page.getByTestId("rem-ws").selectOption(ws);

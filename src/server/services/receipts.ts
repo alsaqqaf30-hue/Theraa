@@ -160,6 +160,16 @@ export async function readReceiptText(ctx: WorkspaceContext, input: { text: stri
   return process(ctx, readReceipt(text), "text", null, request);
 }
 
+/** A receipt already transcribed from a photo elsewhere (WhatsApp image, M11-F10): same reader, checks and matching. */
+export async function readReceiptTranscript(ctx: WorkspaceContext, text: string, source: "photo" | "image" | "pdf", request?: RequestMeta) {
+  assertPermission(ctx, "transactions:write");
+  const f = readReceipt(text.slice(0, MAX_TEXT));
+  if (/\[unreadable\]/i.test(text)) f.checks.notes.push("partly_unreadable");
+  return process(ctx, f, source, null, request);
+}
+
+export const RECEIPT_PROMPT = PROMPT;
+
 export async function readReceiptFile(
   ctx: WorkspaceContext,
   input: { fileBase64: string; mediaType: MediaType; fileName?: string | null; camera?: boolean },

@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
-import { Money, isCurrencyCode } from "@/lib/money";
+import { Money, isCurrencyCode, type CurrencyCode } from "@/lib/money";
 import { resolveWorkspaceAccess } from "../authz/workspace-access";
 import { getDb } from "../db/client";
 import { captureDrafts, whatsappIdentities, whatsappInboundEvents, whatsappLinkChallenges, whatsappOutboundMessages } from "../db/schema";
@@ -10,7 +10,14 @@ import { conflict, notFound, validationFailed } from "../errors";
 import { WHATSAPP_SAFE_TOOLS, decideAgentAction, runAgent } from "./agent";
 import { classify, runAssistant } from "./assistant";
 import { captureOptions, discardDraft, listDrafts, postDraft, recordNoSpend, resolvePreview, saveDrafts, type Channel } from "./capture";
-import { transcribeAudio } from "./stt";
+import { looksLikeBankAlert, redact } from "@/lib/capture/sms";
+import { isTransferCommand, parseTransferCommand } from "@/lib/capture/transfer";
+import { addDays, todayIn } from "@/lib/capture/parse";
+import { proposeTransferAction } from "./agent";
+import { RECEIPT_PROMPT, readReceiptTranscript } from "./receipts";
+import { extractFromText } from "./sms";
+import { downloadWhatsAppMedia, transcribeAudio } from "./stt";
+import { checkFile, visionTranscriber, type MediaType, type Transcribe } from "./vision";
 
 /**
  * WhatsApp channel (Phase 5, M11). Inbound: signed webhook → idempotent event
@@ -233,6 +240,10 @@ interface MetaMessage {
   type?: string;
   text?: { body?: string };
   audio?: { id?: string; mime_type?: string };
+  image?: { id?: string; mime_type?: string };
+  document?: { id?: string; mime_type?: string; filename?: string };
+  /** SIMULATION ONLY: stands in for the vision transcription of an image. Ignored in live mode. */
+  simulated_text?: string;
   interactive?: { type?: string; button_reply?: { id?: string; title?: string } };
   /** SIMULATION ONLY: stands in for a transcription provider. Ignored in live mode. */
   simulated_transcript?: string;
@@ -303,6 +314,117 @@ async function handleButton(identity: typeof whatsappIdentities.$inferSelect, ph
   return posted ? "drafts_posted" : "post_incomplete";
 }
 
+type WaCtx = NonNullable<Awaited<ReturnType<typeof resolveWorkspaceAccess>>>;
+type Identity = typeof whatsappIdentities.$inferSelect;
+
+/**
+ * M11-F09: "حوّل 500 من الجاري إلى التوفير". Both accounts must be named and found, in the same currency, and the
+ * user needs posting permission; then a confirm/cancel card is sent and nothing posts until "تأكيد".
+ */
+async function handleTransfer(identity: Identity, phone: string, ctx: WaCtx, text: string, msgId: string, deps: WebhookDeps): Promise<string> {
+  const reply = (purpose: OutboundPurpose, body: string, buttons?: WaButton[]) => sendWhatsApp(identity.id, phone, purpose, body, `tr:${msgId}`, { buttons, fetchImpl: deps.fetchImpl });
+  if (!ctx.permissions.has("transactions:post")) {
+    await reply("action_result", "التحويل يحتاج صلاحية الترحيل في مساحة العمل هذه. اطلبه من مالك المساحة أو أضفه من التطبيق.");
+    return "transfer_forbidden";
+  }
+  const opts = await captureOptions(ctx);
+  const c = parseTransferCommand(text, opts.accounts);
+  const names = opts.accounts.map((a) => a.name).slice(0, 8).join("، ");
+  if (c.missing.length || c.ambiguous.length) {
+    const need = [
+      c.missing.includes("amount") ? "المبلغ" : null,
+      c.missing.includes("from") || c.ambiguous.includes("from") ? "الحساب المحوَّل منه" : null,
+      c.missing.includes("to") || c.ambiguous.includes("to") ? "الحساب المحوَّل إليه" : null,
+    ].filter(Boolean);
+    await reply("manual_fallback", `لم يُسجّل شيء. حدّد ${need.join(" و")} بالاسم. مثال: حوّل 500 من الجاري إلى التوفير\nحساباتك: ${names}`);
+    return "transfer_incomplete";
+  }
+  if (c.fromId === c.toId) {
+    await reply("manual_fallback", "الحساب المحوَّل منه وإليه نفس الحساب. لم يُسجّل شيء.");
+    return "transfer_incomplete";
+  }
+  const from = opts.accounts.find((a) => a.id === c.fromId)!;
+  const to = opts.accounts.find((a) => a.id === c.toId)!;
+  if (from.currency !== to.currency || (c.currency && c.currency !== from.currency)) {
+    await reply("open_app", `التحويل بين عملتين (${from.currency} / ${c.currency && c.currency !== from.currency ? c.currency : to.currency}) يتم من شاشة التحويل في التطبيق لإدخال سعر الصرف.`);
+    return "transfer_cross_currency";
+  }
+  let amount: string;
+  try {
+    amount = Money.parse(c.amount!, from.currency as CurrencyCode).toDecimalString();
+  } catch {
+    await reply("manual_fallback", "المبلغ غير صالح. مثال: حوّل 500 من الجاري إلى التوفير");
+    return "transfer_incomplete";
+  }
+  const today = todayIn(opts.timezone);
+  const date = c.yesterday ? addDays(today, -1) : today;
+  const label = `تحويل ${amount} ${from.currency} · ${from.name} ← ${to.name} · ${date}`;
+  const a = await proposeTransferAction(ctx, { fromAccountId: from.id, toAccountId: to.id, amount, date, description: "تحويل عبر واتساب" }, [label]);
+  await reply("draft_preview", `${label}\nاضغط «تأكيد» للتسجيل أو «إلغاء».`, [{ id: `act:${a.id}`, title: "تأكيد ✅" }, { id: `actx:${a.id}`, title: "إلغاء ❌" }]);
+  return "transfer_proposed";
+}
+
+const MEDIA_MAX = 8 * 1024 * 1024;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** Names that came from a photo are masked before they are sent back: no long digit runs (card/account numbers). */
+const safeName = (s: string | null | undefined) => (s ? redact(s).replace(/\d{4,}/g, "••••").slice(0, 60) : "");
+
+/**
+ * M11-F10: a receipt photo becomes a receipt + draft; a photo of bank alerts goes to the bank-message reader
+ * (OTP/balance-only alerts make nothing). PDFs and other documents are not read here: statements carry account
+ * details, so the reply points to the secure upload in the app. Replies never echo card or account numbers.
+ */
+async function handleMedia(identity: Identity, phone: string, ctx: WaCtx, msg: MetaMessage, deps: WebhookDeps): Promise<{ outcome: string; drafts: number }> {
+  const reply = (purpose: OutboundPurpose, body: string) => sendWhatsApp(identity.id, phone, purpose, body, `media:${msg.id}`, { fetchImpl: deps.fetchImpl });
+  if (msg.type === "document") {
+    await reply("open_app", "لحماية بياناتك لا نقرأ الملفات وكشوف الحساب عبر واتساب. ارفعها من داخل التطبيق (صفحة «استيراد كشف» أو «الإيصالات»). يمكنك إرسال صورة إيصال هنا.");
+    return { outcome: "media_redirected", drafts: 0 };
+  }
+  let text: string | null = null;
+  if (getEnv().WHATSAPP_MODE === "simulation") {
+    text = msg.simulated_text?.slice(0, 8000) ?? null;
+  } else {
+    const t: Transcribe | null = deps.transcribe === undefined ? visionTranscriber(RECEIPT_PROMPT) : deps.transcribe;
+    const id = msg.image?.id;
+    if (t && id) {
+      const m = await downloadWhatsAppMedia(id, MEDIA_MAX, deps.fetchImpl).catch(() => null);
+      const mt = m?.mimeType.split(";")[0].trim() ?? "";
+      if (m && IMAGE_TYPES.includes(mt)) {
+        const b64 = Buffer.from(m.bytes).toString("base64");
+        try {
+          checkFile(b64, mt as MediaType, MEDIA_MAX, "image");
+          text = await t(b64, mt as MediaType);
+        } catch {
+          text = null;
+        }
+      }
+    }
+  }
+  if (!text?.trim() || /^\s*\[unreadable\]\s*$/i.test(text)) {
+    await reply("manual_fallback", "لم نتمكن من قراءة الصورة. أضف الإيصال من صفحة «الإيصالات» في التطبيق أو اكتب المصروف نصًا.");
+    return { outcome: "media_unreadable", drafts: 0 };
+  }
+  try {
+    if (looksLikeBankAlert(text)) {
+      const r = await extractFromText(ctx, { text: text.slice(0, 5000), source: "screenshot" });
+      const n = r.items.filter((i) => i.draft).length;
+      await reply("action_result", n ? `قرأت ${r.items.length === 1 ? "رسالة بنكية" : `${r.items.length} رسائل بنكية`} وحفظت ${n === 1 ? "مسودة" : `${n} مسودات`} للمراجعة في التطبيق.` : "قرأت رسائل بنكية بدون عملية (رمز تحقق أو رصيد فقط)، لم يُحفظ شيء.");
+      return { outcome: n ? "bank_alert_drafts" : "bank_alert_none", drafts: n };
+    }
+    const rc = await readReceiptTranscript(ctx, text, "photo");
+    const f = rc.fields;
+    const head = identity.allowPreviews ? `إيصال: ${[safeName(f.merchant), f.gross ? `${f.gross} ${rc.currency ?? ""}`.trim() : null, f.date].filter(Boolean).join(" · ")}\n` : "";
+    await reply(
+      "action_result",
+      `${head}${rc.status === "match_suggested" ? "يبدو أنه لعملية مسجّلة مسبقًا؛ اربطه من صفحة «الإيصالات» في التطبيق." : "حفظت مسودة للمراجعة والترحيل في التطبيق."}`,
+    );
+    return { outcome: rc.status === "match_suggested" ? "receipt_match" : "receipt_draft", drafts: rc.draft ? 1 : 0 };
+  } catch {
+    await reply("manual_fallback", "تعذّر حفظ الصورة الآن. أضفها من صفحة «الإيصالات» في التطبيق.");
+    return { outcome: "media_failed", drafts: 0 };
+  }
+}
+
 async function processMessage(msg: MetaMessage, deps: WebhookDeps = {}): Promise<string> {
   const env = getEnv();
   if (!msg.id || !msg.from || !/^\d{8,15}$/.test(msg.from)) return "malformed";
@@ -358,12 +480,13 @@ async function processMessage(msg: MetaMessage, deps: WebhookDeps = {}): Promise
     await sendWhatsApp(identity.id, phone, "manual_fallback", "لم نتمكن من تحويل الملاحظة الصوتية. اكتب المصروف نصًا أو أضفه من التطبيق.", `fb:${msg.id}`);
     return finish("voice_unavailable", identity.id);
   }
-  if (msg.type !== "text" && msg.type !== "audio") {
-    if (msg.type === "image" || msg.type === "document") {
-      await sendWhatsApp(identity.id, phone, "manual_fallback", "لحماية بياناتك، ارفع الإيصالات وكشوف الحساب من داخل التطبيق. اكتب المصروف هنا نصًا إن أردت.", `fb:${msg.id}`);
-    }
-    return finish("unsupported_type", identity.id);
+  if (msg.type === "image" || msg.type === "document") {
+    const r = await handleMedia(identity, phone, ctx, msg, deps);
+    return finish(r.outcome, identity.id, r.drafts);
   }
+  if (msg.type !== "text" && msg.type !== "audio") return finish("unsupported_type", identity.id);
+
+  if (isTransferCommand(text)) return finish(await handleTransfer(identity, phone, ctx, text, msg.id, deps), identity.id);
 
   const channel: Channel = msg.type === "audio" ? "whatsapp_voice" : "whatsapp_text";
   const intent = classify(text);
@@ -419,6 +542,8 @@ async function processMessage(msg: MetaMessage, deps: WebhookDeps = {}): Promise
 
 export interface WebhookDeps {
   fetchImpl?: typeof fetch;
+  /** Vision transcriber for live image messages (tests inject one; default uses ANTHROPIC_API_KEY). */
+  transcribe?: Transcribe | null;
   createMessage?: import("./agent").CreateMessage | null;
 }
 
@@ -454,10 +579,14 @@ export async function handleWebhook(raw: string, signature: string | null, deps:
 }
 
 /** Builds a Meta-shaped payload (used by the simulator and tests). */
-export function buildInboundPayload(m: { from: string; id: string; type: "text" | "audio" | "interactive"; body?: string; transcript?: string; buttonId?: string }) {
+export function buildInboundPayload(m: { from: string; id: string; type: "text" | "audio" | "interactive" | "image" | "document"; body?: string; transcript?: string; buttonId?: string; imageText?: string }) {
   const message: MetaMessage = { from: m.from.replace(/^\+/, ""), id: m.id, type: m.type };
   if (m.type === "text") message.text = { body: m.body ?? "" };
   else if (m.type === "interactive") message.interactive = { type: "button_reply", button_reply: { id: m.buttonId ?? "", title: m.body ?? "" } };
+  else if (m.type === "image") {
+    message.image = { id: `sim-image-${m.id}`, mime_type: "image/jpeg" };
+    if (m.imageText) message.simulated_text = m.imageText;
+  } else if (m.type === "document") message.document = { id: `sim-doc-${m.id}`, mime_type: "application/pdf", filename: "statement.pdf" };
   else {
     message.audio = { id: `sim-audio-${m.id}` };
     if (m.transcript) message.simulated_transcript = m.transcript;

@@ -63,9 +63,11 @@ export const whatsappPrefsSchema = z
 export const simulateSchema = z
   .object({
     from: z.string().trim().max(20).optional(),
-    type: z.enum(["text", "audio"]),
+    type: z.enum(["text", "audio", "image", "document"]),
     body: z.string().max(500).optional(),
     transcript: z.string().max(500).optional(),
+    /** SIMULATION ONLY: the text a photo would be read as. */
+    imageText: z.string().max(5000).optional(),
     messageId: z.string().regex(/^[A-Za-z0-9_.:=-]{4,80}$/).optional(),
     forge: z.boolean().optional(),
   })

@@ -95,10 +95,10 @@ export function WhatsAppLink({ t, linked, workspaces, prefs }: { t: P5; linked: 
 export function WhatsAppSimulator({ t, defaultFrom }: { t: P5; defaultFrom: string }) {
   const router = useRouter();
   const [from, setFrom] = useState(defaultFrom);
-  const [type, setType] = useState<"text" | "audio">("text");
+  const [type, setType] = useState<"text" | "audio" | "image">("text");
   const [body, setBody] = useState("");
   const [forge, setForge] = useState(false);
-  const [last, setLast] = useState<{ messageId: string; from: string; type: "text" | "audio"; body: string } | null>(null);
+  const [last, setLast] = useState<{ messageId: string; from: string; type: "text" | "audio" | "image"; body: string } | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = async (repeat: boolean) => {
@@ -107,7 +107,7 @@ export function WhatsAppSimulator({ t, defaultFrom }: { t: P5; defaultFrom: stri
     try {
       const r = await api<{ messageId: string; status: number; outcomes: string[] }>("/me/whatsapp/simulate", {
         method: "POST",
-        body: { from: payload.from, type: payload.type, ...(payload.type === "text" ? { body: payload.body } : { transcript: payload.body || undefined }), ...(payload.messageId ? { messageId: payload.messageId } : {}), forge: repeat ? false : forge },
+        body: { from: payload.from, type: payload.type, ...(payload.type === "text" ? { body: payload.body } : payload.type === "image" ? { imageText: payload.body || undefined } : { transcript: payload.body || undefined }), ...(payload.messageId ? { messageId: payload.messageId } : {}), forge: repeat ? false : forge },
       });
       setLast({ messageId: r.messageId, from: payload.from, type: payload.type, body: payload.body });
       setResult(`HTTP ${r.status} · ${r.outcomes.join(", ")}`);
@@ -129,15 +129,16 @@ export function WhatsAppSimulator({ t, defaultFrom }: { t: P5; defaultFrom: stri
         </div>
         <div>
           <label htmlFor="sim-type" className="field-label">{t.whatsapp.simType}</label>
-          <select id="sim-type" className="field-input appearance-auto" value={type} onChange={(e) => setType(e.target.value as "text" | "audio")} data-testid="sim-type">
+          <select id="sim-type" className="field-input appearance-auto" value={type} onChange={(e) => setType(e.target.value as "text" | "audio" | "image")} data-testid="sim-type">
             <option value="text">{t.whatsapp.simText}</option>
             <option value="audio">{t.whatsapp.simAudio}</option>
+            <option value="image">{t.whatsapp.simImage}</option>
           </select>
         </div>
       </div>
       <div>
         <label htmlFor="sim-body" className="field-label">{t.whatsapp.simBody}</label>
-        <textarea id="sim-body" className="field-input min-h-16" maxLength={500} value={body} onChange={(e) => setBody(e.target.value)} data-testid="sim-body" />
+        <textarea id="sim-body" className="field-input min-h-16" maxLength={type === "image" ? 5000 : 500} value={body} onChange={(e) => setBody(e.target.value)} data-testid="sim-body" />
       </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={forge} onChange={(e) => setForge(e.target.checked)} data-testid="sim-forge" /> {t.whatsapp.simForge}</label>
       <div className="flex flex-wrap gap-2">

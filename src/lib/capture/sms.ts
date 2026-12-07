@@ -215,3 +215,11 @@ function readRef(s: string): string | null {
   const m = /(?:ref(?:erence)?\.?\s*(?:no\.?|#|:)?|auth(?:\s*code)?\s*:?|المرجع|رقم\s*المرجع|مرجع)\s*[:#]?\s*([A-Za-z0-9-]{4,24})/i.exec(s);
   return m ? m[1] : null;
 }
+
+/** A transcribed photo that reads like bank alerts (not a shop receipt): routed to the bank-message reader (M11-F10). */
+export function looksLikeBankAlert(text: string): boolean {
+  const s = westernDigits(text ?? "");
+  const receipt = /\b(sub\s*total|total|vat|tax\s*invoice|qty|cashier|change\s*due)\b|الإجمالي|الاجمالي|المجموع|ضريبة\s*القيمة|فاتورة\s*ضريبية|الكمية/i.test(s);
+  const bank = OTP.test(s) || BALANCE.test(s) || /(x{2,}|\*{2,}|•{2,})\s?\d{3,4}|ending\s*(with\s*)?\d{4}|\b(debited|credited)\b|تم\s*(خصم|إيداع|شراء|سحب)|بطاقتك|بطاقة\s*رقم|حسابك/i.test(s);
+  return bank && !receipt;
+}
