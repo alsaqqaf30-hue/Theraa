@@ -319,8 +319,13 @@ async function setAllocation(tx: DbExecutor, ctx: WorkspaceContext, month: strin
     .onConflictDoUpdate({ target: [envelopeAllocations.tenantId, envelopeAllocations.month, envelopeAllocations.categoryId], set: { amountMinor: amount, updatedAt: new Date() } });
 }
 
-/** Assign (set) an envelope amount. The month's total may not exceed available cash. */
-export async function allocate(ctx: WorkspaceContext, input: { month: string; categoryId: string; amount: string }, request?: RequestMeta) {
+/**
+ * Assign an envelope amount. The month's total may not exceed available cash. Changes from several members are
+ * serialised by a per-workspace lock (M24-F12): mode "add" adds to the current amount, so two members adding at
+ * once both count; mode "set" with `expected` (the amount the member saw) refuses with 409 when someone else
+ * changed it meanwhile, instead of silently overwriting. Every change is recorded with who, before and after.
+ */
+export async function allocate(ctx: WorkspaceContext, input: { month: string; categoryId: string; amount: string; mode?: "set" | "add" | null; expected?: string | null }, request?: RequestMeta) {
   assertPermission(ctx, "budgets:write");
   checkMonth(input.month);
   const { base } = await workspaceMoneySettings(ctx);
@@ -329,12 +334,19 @@ export async function allocate(ctx: WorkspaceContext, input: { month: string; ca
     await lockMonth(tx, ctx);
     const c = await category(tx, ctx, input.categoryId);
     if (c.kind !== "expense") throw invalid("categoryId", "Choose an expense category");
-    const amt = /^0+([.,]0+)?$/.test(input.amount.trim()) ? 0n : parseAmountMinor(input.amount, base);
+    const zero = (v: string) => /^0+([.,]0+)?$/.test(v.trim());
+    const given = zero(input.amount) ? 0n : parseAmountMinor(input.amount, base);
     const alloc = await allocationsOf(tx, ctx, input.month);
+    const current = alloc.get(input.categoryId) ?? 0n;
+    if (input.mode !== "add" && input.expected !== undefined && input.expected !== null) {
+      const exp = zero(input.expected) ? 0n : parseAmountMinor(input.expected, base, "expected");
+      if (exp !== current) throw conflict(`This envelope was changed by someone else: it is now ${dec(current, base)}. Review and try again.`);
+    }
+    const amt = input.mode === "add" ? current + given : given;
     const others = [...alloc.entries()].filter(([k]) => k !== input.categoryId).reduce((s, [, v]) => s + v, 0n);
     if (others + amt > available) throw invalid("amount", `Only ${dec(available - others, base)} is unassigned`, "over_available");
     await setAllocation(tx, ctx, input.month, input.categoryId, amt);
-    await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "envelope.allocated", entityType: "category", entityId: input.categoryId, after: input, request });
+    await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "envelope.allocated", entityType: "category", entityId: input.categoryId, before: { month: input.month, amount: dec(current, base) }, after: { month: input.month, amount: dec(amt, base), mode: input.mode ?? "set" }, request });
   });
   return envelopes(ctx, input.month);
 }
@@ -355,7 +367,7 @@ export async function moveAllocation(ctx: WorkspaceContext, input: { month: stri
     if (amt > from) throw invalid("amount", `Only ${dec(from, base)} is in that envelope`, "too_large");
     await setAllocation(tx, ctx, input.month, input.fromCategoryId, from - amt);
     await setAllocation(tx, ctx, input.month, input.toCategoryId, (alloc.get(input.toCategoryId) ?? 0n) + amt);
-    await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "envelope.moved", entityType: "workspace", entityId: ctx.tenantId, after: input, request });
+    await recordAudit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: "envelope.moved", entityType: "workspace", entityId: ctx.tenantId, after: { ...input, amount: dec(amt, base) }, request });
   });
   return envelopes(ctx, input.month);
 }
@@ -555,4 +567,28 @@ export async function savingsScenario(ctx: WorkspaceContext, input: { from: stri
     rows, income: dec(inc, base), expense: dec(exp, base), plannedSavings: dec(inc - exp, base), savingsTarget: dec(want, base),
     gap: dec(inc - exp - want, base), meets: inc - exp >= want,
   };
+}
+
+/** M24-F12: who changed which envelope this month, with before/after amounts (newest first). */
+export async function envelopeHistory(ctx: WorkspaceContext, month: string, limit = 30) {
+  assertPermission(ctx, "budgets:read");
+  checkMonth(month);
+  const rows = (await getDb().execute(sql`
+    select a.action, a.entity_id, a.before, a.after, a.occurred_at, u.name as actor
+    from audit_events a left join users u on u.id = a.actor_user_id
+    where a.tenant_id = ${ctx.tenantId} and a.action in ('envelope.allocated', 'envelope.moved') and a.after->>'month' = ${month}
+    order by a.id desc limit ${Math.max(1, Math.min(100, limit))}`)) as unknown as { action: string; entity_id: string | null; before: { amount?: string } | null; after: { amount?: string; mode?: string; fromCategoryId?: string; toCategoryId?: string; categoryId?: string } | null; occurred_at: Date | string; actor: string | null }[];
+  const cats = new Map((await getDb().select({ id: categories.id, nameAr: categories.nameAr, nameEn: categories.nameEn }).from(categories).where(eq(categories.tenantId, ctx.tenantId))).map((c) => [c.id, c]));
+  const name = (id?: string | null) => (id ? cats.get(id) ?? null : null);
+  return rows.map((r) => ({
+    action: r.action === "envelope.moved" ? ("moved" as const) : ("allocated" as const),
+    actor: r.actor,
+    at: new Date(r.occurred_at).toISOString(),
+    category: r.action === "envelope.moved" ? null : name(r.entity_id),
+    from: r.action === "envelope.moved" ? name(r.after?.fromCategoryId) : null,
+    to: r.action === "envelope.moved" ? name(r.after?.toCategoryId) : null,
+    before: r.before?.amount ?? null,
+    after: r.after?.amount ?? null,
+    mode: r.after?.mode ?? null,
+  }));
 }

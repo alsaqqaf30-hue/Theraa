@@ -5,7 +5,7 @@ import { currentMonthIn } from "@/lib/budget/status";
 import { getI18n } from "@/lib/i18n/server";
 import { requireWorkspaceAccess } from "@/server/authz/workspace-access";
 import {
-  annualPlan, applyTemplate, envelopes, listPeriodBudgets, listTemplates, monthPlan, monthlyAverages, savingsScenario, suggestAllocation,
+  annualPlan, applyTemplate, envelopeHistory, envelopes, listPeriodBudgets, listTemplates, monthPlan, monthlyAverages, savingsScenario, suggestAllocation,
 } from "@/server/services/budgetplan";
 import { workspaceMoneySettings } from "@/server/services/ledger";
 import { listCategories, listWorkspacesForUser } from "@/server/services/workspaces";
@@ -133,7 +133,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
   }
 
   async function EnvelopesTab() {
-    const [e, s] = await Promise.all([envelopes(ctx, month), suggestAllocation(ctx, month)]);
+    const [e, s, hist] = await Promise.all([envelopes(ctx, month), suggestAllocation(ctx, month), envelopeHistory(ctx, month, 15)]);
     const envOpts = e.rows.map((r) => ({ value: r.categoryId, label: name(r) }));
     return (
       <>
@@ -155,6 +155,8 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
           <section className="card space-y-4 p-5">
             <JsonForm t={t.p5} path={`/workspaces/${ws}/budget-plan/envelopes`} testId="env-allocate" submit={P.allocate} fixed={{ month }}
               fields={[{ name: "categoryId", label: P.category, type: "select", options: expOpts }, { name: "amount", label: P.amount, type: "amount", required: true }]} />
+            <JsonForm t={t.p5} path={`/workspaces/${ws}/budget-plan/envelopes`} testId="env-add" submit={P.addToEnvelope} fixed={{ month, mode: "add" }}
+              fields={[{ name: "categoryId", label: P.category, type: "select", options: expOpts }, { name: "amount", label: P.amount, type: "amount", required: true }]} />
             {envOpts.length > 1 && (
               <JsonForm t={t.p5} path={`/workspaces/${ws}/budget-plan/envelopes/move`} testId="env-move" submit={P.move} fixed={{ month }}
                 fields={[{ name: "fromCategoryId", label: P.from, type: "select", options: envOpts }, { name: "toCategoryId", label: P.to, type: "select", options: [...envOpts.slice(1), envOpts[0]] }, { name: "amount", label: P.amount, type: "amount", required: true }]} />
@@ -175,6 +177,22 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
             </div>
           </section>
         )}
+        <section className="card space-y-2 p-5" data-testid="env-history">
+          <h3 className="font-semibold">{P.history}</h3>
+          {hist.length === 0 ? <p className="text-sm text-muted">{P.nothing}</p> : (
+            <ul className="divide-y divide-border text-sm">
+              {hist.map((h, i) => (
+                <li key={i} className="flex flex-wrap justify-between gap-2 py-1.5" data-testid="env-history-row">
+                  <span>
+                    {h.actor ?? "—"} · {h.action === "moved" ? `${h.from ? name(h.from) : "—"} ← ${h.to ? name(h.to) : "—"}` : h.category ? name(h.category) : "—"}
+                    {h.mode === "add" && <span className="text-xs text-muted"> (+)</span>}
+                  </span>
+                  <span className="text-xs text-muted"><span dir="ltr" className="tabular">{h.before !== null ? `${h.before} → ` : ""}{h.after}</span> · {h.at.slice(0, 16).replace("T", " ")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </>
     );
   }

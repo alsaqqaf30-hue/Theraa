@@ -2,9 +2,10 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { passkey } from "@better-auth/passkey";
 import { recordAudit } from "../audit/audit";
 import { getDb } from "../db/client";
-import { authIdentities, authSessions, authVerifications, userProfiles, users } from "../db/schema";
+import { authIdentities, authPasskeys, authSessions, authVerifications, userProfiles, users } from "../db/schema";
 import { BASE_PATH } from "@/lib/base-path";
 import { allowedOrigins, getEnv } from "../env";
 import { sendMail } from "../mail/mailer";
@@ -26,7 +27,7 @@ function createAuth() {
     telemetry: { enabled: false },
     database: drizzleAdapter(db, {
       provider: "pg",
-      schema: { users, authSessions, authIdentities, authVerifications },
+      schema: { users, authSessions, authIdentities, authVerifications, authPasskeys },
     }),
     user: { modelName: "users" },
     session: {
@@ -119,7 +120,11 @@ function createAuth() {
         },
       },
     },
-    plugins: [nextCookies()],
+    plugins: [
+      // M25-F04: WebAuthn passkeys as an extra sign-in method; email + password remains the fallback.
+      passkey({ rpID: new URL(env.BETTER_AUTH_URL).hostname, rpName: "THARAA | ثراء", origin: allowedOrigins(env), schema: { passkey: { modelName: "authPasskeys" } } }),
+      nextCookies(),
+    ],
   });
 }
 

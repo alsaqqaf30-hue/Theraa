@@ -545,6 +545,17 @@ API: `GET /coaching/cashflow?horizon=d7|d30|d90|m12`, `POST /coaching/debts {mon
 Tests: `tests/integration/coaching.test.ts` (7), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m10-02-guidance-ar.png`.
 Not covered: the real model's use of the new agent tools (needs the Anthropic key); savings of the debt comparison are an estimate, not a lender quote.
 
+## 2v. Support, passkeys and shared budget changes (M25-F24, M25-F04, M24-F12, added 2026-12-07)
+
+| ID | Status | Notes |
+|---|---|---|
+| M25-F24 support and operational settings | BUILT + TESTED | Settings → «الدعم وحالة التكاملات» (`/app/settings/support`, `services/support.ts`, `GET /api/v1/me/support`, `/me/support/diagnostics`). Each provider (AI, photo reading, WhatsApp, voice notes, push, calls, scheduler) shows off / simulation / ready / error, the names of missing settings (never values), and the latest failure as a code + support reference (row id) + time. Quick help, and a copyable diagnostics bundle with versions, states and codes only (tested: no email, phone or token). Unexpected (5xx) API errors now show `ref xxxxxxxx` (the server request id, also in the server log) |
+| M25-F04 passkeys | BUILT + TESTED | Better Auth passkey plugin 1.7.29 (`@better-auth/passkey`), table `auth_passkeys` (public key + counter only; migration 0033). Enrol / list / remove in Settings, «الدخول بمفتاح مرور» on the login page; email + password always stays. A browser without WebAuthn sees a password-only note. E2E with Chromium's virtual authenticator: enrol, sign out, sign in with the passkey. **Native biometric gate (mobile app) not built** (registry says later) |
+| M24-F12 shared budget collaboration | PARTIAL | Envelope changes from several members are serialised per workspace; «إضافة إلى المغلف» (mode add) makes concurrent additions both count; a set that carries the amount the member saw (`expected`) is refused with 409 when someone else changed it; monthly category budgets already use a version number (stale → 409). Envelope change history (who, before → after, time) on the envelopes tab. **Not built: limiting a member to selected categories** (needs per-category grants, M24-F08 partial) |
+
+Tests: `tests/integration/support.test.ts` (4), `tests/integration/budget-collab.test.ts` (3), `e2e/passkey.spec.ts` (2), E2E in `e2e/agent.spec.ts`;
+screenshots `docs/screenshots/m25-04-passkeys-ar.png`, `m25-24-support-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
@@ -556,7 +567,8 @@ Not covered: the real model's use of the new agent tools (needs the Anthropic ke
 | M24-F09 approval | BUILT + TESTED | Staff drafts stay unposted until someone with `transactions:post` approves. **No amount thresholds or selected-category rules.** |
 | M24-F10 activity | BUILT + TESTED | Who created / approved / edited / voided, with time, on the Members page (audit:read) |
 | M24-F11 revoke | BUILT + TESTED (revoke) · ownership transfer NOT BUILT | A removed member gets 404 on the next request with the same session |
-| M24-F07 family workspace, M24-F12 shared-budget concurrency | NOT BUILT | |
+| M24-F07 family workspace | NOT BUILT | |
+| M24-F12 shared-budget concurrency | PARTIAL | See §2v |
 
 ## 4. Not done, by name
 

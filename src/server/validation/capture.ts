@@ -576,7 +576,7 @@ export const budgetPlanQuerySchema = z.object({
 });
 export const targetSchema = z.object({ categoryId: uuid, month: monthStr.nullish(), amount: z.string().trim().max(32).nullish(), snoozed: z.boolean().optional() }).strict();
 export const periodBudgetSchema = z.object({ categoryId: uuid, period: z.enum(["week", "year", "custom"]), startDate: date, endDate: date.nullish(), amount: decimal }).strict();
-export const allocateSchema = z.object({ month: monthStr, categoryId: uuid, amount: z.string().trim().min(1).max(32) }).strict();
+export const allocateSchema = z.object({ month: monthStr, categoryId: uuid, amount: z.string().trim().min(1).max(32), mode: z.enum(["set", "add"]).optional().nullable(), expected: z.string().trim().max(32).optional().nullable() }).strict();
 export const moveAllocationSchema = z.object({ month: monthStr, fromCategoryId: uuid, toCategoryId: uuid, amount: decimal }).strict();
 export const monthOnlySchema = z.object({ month: monthStr }).strict();
 export const envelopePolicySchema = z.object({ categoryId: uuid, policy: z.enum(["reset", "carry", "refill"]), refill: z.string().trim().max(32).nullish() }).strict();

@@ -12,8 +12,10 @@ export class ApiClientError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Support reference (the server request id); shown with unexpected errors (M25-F24). */
+    readonly requestId: string | null = null,
   ) {
-    super(message);
+    super(requestId && status >= 500 ? `${message} · ref ${requestId.slice(0, 8)}` : message);
   }
 }
 
@@ -29,7 +31,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const json = text ? JSON.parse(text) : null;
   if (!res.ok) {
     const err = (json as ApiErrorBody | null)?.error;
-    throw new ApiClientError(res.status, err?.code ?? "INTERNAL", err?.message ?? res.statusText);
+    throw new ApiClientError(res.status, err?.code ?? "INTERNAL", err?.message ?? res.statusText, (json as ApiErrorBody | null)?.requestId ?? res.headers.get("x-request-id"));
   }
   return (json as { data: T }).data;
 }

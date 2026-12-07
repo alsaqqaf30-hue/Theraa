@@ -468,6 +468,11 @@ test("budget planning: standing target, annual 12×, envelopes assign without mo
   await page.getByTestId("env-allocate-submit").click();
   await expect(page.getByTestId("env-assigned")).toHaveText("100.00");
   await expect(page.getByTestId("env-available")).toHaveText(available);
+  // M24-F12: "add" adds to the envelope instead of overwriting; the change is listed with before → after.
+  await page.getByTestId("env-add-amount").fill("25");
+  await page.getByTestId("env-add-submit").click();
+  await expect(page.getByTestId("env-assigned")).toHaveText("125.00");
+  await expect(page.getByTestId("env-history-row").first()).toContainText("100.00 → 125.00");
   await page.getByTestId("plan-tab-scenario").click();
   await page.getByTestId("scn-goal").fill("100");
   await page.getByTestId("scn-run").click();
@@ -597,4 +602,16 @@ test("financial guidance: cash-flow explanation, debt comparison over loans and 
   await expect(page.getByTestId("debt-snowball")).toBeVisible();
   await expect(page.getByTestId("debt-row").first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/m10-02-guidance-ar.png`, fullPage: true });
+});
+
+test("support: integration status with safe codes and a diagnostics bundle without personal data", async () => {
+  await page.goto("/app/settings");
+  await page.getByTestId("settings-support").click();
+  await expect(page.getByTestId("support-page")).toBeVisible();
+  await expect(page.getByTestId("health-row")).toHaveCount(7);
+  await expect(page.locator('[data-testid="health-row"][data-key="whatsapp"]')).toHaveAttribute("data-state", "simulation");
+  await page.getByTestId("diag-build").click();
+  await expect(page.getByTestId("diag-text")).toContainText('"integrations"');
+  await expect(page.getByTestId("diag-text")).not.toContainText("@example.test");
+  await page.screenshot({ path: `${SHOTS}/m25-24-support-ar.png`, fullPage: true });
 });

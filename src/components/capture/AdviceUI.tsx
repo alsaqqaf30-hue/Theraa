@@ -73,3 +73,41 @@ export function DebtGuidance({ t, workspaceId }: { t: P5; workspaceId: string })
     </section>
   );
 }
+
+/** M25-F24: builds the safe diagnostics bundle on demand and copies it. */
+export function DiagnosticsBundle({ t }: { t: P5 }) {
+  const S = t.support;
+  const [text, setText] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <section className="card space-y-3 p-4" data-testid="diagnostics">
+      <h2 className="font-semibold">{S.diagnostics}</h2>
+      <p className="text-xs text-muted">{S.diagnosticsHint}</p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="btn-secondary"
+          data-testid="diag-build"
+          onClick={async () => {
+            setMsg(null);
+            try {
+              setText(JSON.stringify(await api("/me/support/diagnostics"), null, 2));
+            } catch (err) {
+              setMsg(err instanceof ApiClientError ? err.message : t.drafts.failed);
+            }
+          }}
+        >
+          {S.build}
+        </button>
+        {text && (
+          <button type="button" className="btn-secondary" data-testid="diag-copy" onClick={async () => { await navigator.clipboard?.writeText(text).catch(() => undefined); setCopied(true); }}>
+            {copied ? S.copied : S.copy}
+          </button>
+        )}
+      </div>
+      {msg && <p className="text-sm text-danger" role="alert">{msg}</p>}
+      {text && <pre className="max-h-80 overflow-auto rounded bg-surface-2 p-3 text-xs" dir="ltr" data-testid="diag-text">{text}</pre>}
+    </section>
+  );
+}
