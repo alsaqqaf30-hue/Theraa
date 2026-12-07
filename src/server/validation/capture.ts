@@ -633,3 +633,9 @@ export const sheetMigrationSchema = z
     dateFormat: z.enum(["YMD", "DMY", "MDY"]).nullish(),
   })
   .strict();
+
+// ------------------------------------------------------------------ M08 bank alerts
+export const smsExtractSchema = z.object({ text: z.string().min(1).max(5000) }).strict();
+export const smsScreenshotSchema = z.object({ imageBase64: z.string().min(1).max(5_600_000), mediaType: z.enum(["image/png", "image/jpeg", "image/webp"]) }).strict();
+export const smsChooseSchema = z.object({ accountId: uuid }).strict();
+export const smsRetentionSchema = z.object({ retentionDays: z.number().int().min(1).max(365) }).strict();

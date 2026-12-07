@@ -517,3 +517,29 @@ test("statement import: CSV staged, balances agree, a rejected row stays unposte
   await page.getByTestId("import-rollback-submit").click();
   await expect(page.getByTestId("import-status")).toHaveText("تم التراجع");
 });
+
+test("bank messages: a pasted Arabic alert becomes a draft on the matching card; OTP and balance messages make none", async () => {
+  await page.goto(`/app/w/${ws}/sms`);
+  await expect(page.getByTestId("sms-page")).toBeVisible();
+  await page.getByTestId("sms-text").fill(
+    [
+      "تم خصم مبلغ ١٢٥٫٥٠ درهم من بطاقتك المنتهية ب ٤٣٢١ لدى مطعم السعادة بتاريخ ٠٥/١٢/٢٠٢٦. الرصيد المتاح 5,430.20 درهم",
+      "",
+      "رمز التحقق الخاص بك هو 482913",
+      "",
+      "Your available balance in A/C XXXX9999 is AED 5,430.20",
+    ].join("\n"),
+  );
+  await page.getByTestId("sms-read").click();
+  const purchase = page.getByTestId("sms-item").filter({ has: page.locator('[data-testid="sms-merchant"]', { hasText: "مطعم السعادة" }) });
+  await expect(purchase).toHaveAttribute("data-kind", "purchase");
+  await expect(purchase.getByTestId("sms-amount")).toContainText("125.50 AED");
+  await expect(purchase.getByTestId("sms-snippet")).not.toContainText("5,430.20");
+  await expect(page.locator('[data-testid="sms-item"][data-kind="otp"]')).toHaveAttribute("data-status", "no_transaction");
+  await expect(page.locator('[data-testid="sms-item"][data-kind="balance"]')).toHaveAttribute("data-status", "no_transaction");
+  await expect(page.getByText("482913")).toHaveCount(0);
+  await expect(page.locator('[data-testid="sms-item"][data-kind="balance"]').getByTestId("sms-snippet")).not.toContainText("5,430.20");
+  await page.screenshot({ path: `${SHOTS}/m08-01-bank-messages-ar.png`, fullPage: true });
+  await page.getByTestId("sms-review-drafts").click();
+  await expect(page.getByTestId("draft-list")).toContainText("مطعم السعادة");
+});

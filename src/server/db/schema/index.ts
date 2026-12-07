@@ -22,3 +22,4 @@ export * from "./personal";
 export * from "./accounts";
 export * from "./budgetplan";
 export * from "./statements";
+export * from "./sms";

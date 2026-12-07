@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { getEnv } from "@/server/env";
 import { runNotifications } from "@/server/services/notifications";
 import { runDueReminders } from "@/server/services/reminders";
+import { purgeExpiredSms } from "@/server/services/sms";
 
 /**
  * Hosted scheduler tick (Vercel Cron or any cron hitting this URL every 5–15
@@ -18,5 +19,6 @@ export async function GET(request: Request) {
   const now = new Date();
   const created = await runDueReminders(now);
   const notices = await runNotifications(now);
-  return Response.json({ ran: created.length, outcomes: created.map((c) => c.outcome), notifications: notices.map((n) => `${n.kind}:${n.status}`) }, { headers: { "cache-control": "no-store" } });
+  const smsPurged = await purgeExpiredSms(now);
+  return Response.json({ ran: created.length, outcomes: created.map((c) => c.outcome), notifications: notices.map((n) => `${n.kind}:${n.status}`), smsPurged }, { headers: { "cache-control": "no-store" } });
 }

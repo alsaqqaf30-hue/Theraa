@@ -465,6 +465,30 @@ Note: changing the mapping re-stages the rows, so row edits made before a mappin
 Tests: `tests/unit/statement-parse.test.ts` (6), `tests/integration/statements.test.ts` (12), E2E in `e2e/agent.spec.ts`;
 screenshot `docs/screenshots/m07-01-statement-import-ar.png`.
 
+## 2r. Bank messages: SMS text and screenshots (M08, added 2026-12-07)
+
+Page `/app/w/{id}/sms` (nav "رسائل البنك"). Reader `src/lib/capture/sms.ts` (split, redact, readAlert; pure), service
+`src/server/services/sms.ts`, tables `sms_extractions`, `sms_settings`, capture channels `sms` and `screenshot` (migration 0030).
+API `/api/v1/workspaces/{id}/sms` (GET list, POST `{text}`), `/sms/screenshot` (POST `{imageBase64, mediaType}`),
+`/sms/{id}` (DELETE dismiss), `/sms/{id}/account` (POST choose account), `/sms/retention` (PUT). The reminders cron also purges
+expired alerts. Purchases become expense drafts and deposits income drafts on the normal Transactions → Drafts list; nothing posts by itself.
+
+| ID | Status | Notes |
+|---|---|---|
+| M08-F01 screenshot upload | PARTIAL (BLOCKED on key) | PNG/JPEG/WebP ≤4 MB, checked by file signature, sent once to the Claude vision model (ANTHROPIC_API_KEY) for a word-for-word transcription, never stored. Tested with an injected transcriber only; without a key the server answers 503 and the page says to paste the text. Not verified against the real model |
+| M08-F02 pasted text | BUILT + TESTED | A pasted debit alert gives an editable draft; no inbox access is requested |
+| M08-F03 Arabic/English | PARTIAL | Text: Arabic and English alerts, ١٢٥٫٥٠ → 125.50 (tested). Image OCR quality depends on the vision model (F01, not verified) |
+| M08-F04 fields | BUILT + TESTED | Amount, currency, merchant, last four, date, reference; a missing account or date stays empty ("unknown") and is listed as missing on the draft |
+| M08-F05 kinds | BUILT + TESTED | Purchase, refund, deposit, transfer in/out, ATM withdrawal; OTP-only, balance-only and promotional messages make no transaction. Refunds/transfers/withdrawals wait for manual review with guidance (no draft) |
+| M08-F06 account matching | BUILT + TESTED | Last four vs the masked identifiers saved on accounts and cards; two matches ask the user to choose (only those two are accepted); no match leaves the account empty |
+| M08-F07 several messages | BUILT + TESTED | Three alerts in one paste or one screenshot → three drafts; the same alert pasted twice returns the same draft |
+| M08-F08 confidence | BUILT + TESTED | Fields with "clear / check it / uncertain" cues and the redacted source snippet; drafts never post without the explicit post step |
+| M08-F09 minimisation | BUILT + TESTED | OTP codes, full card/account/IBAN numbers and balances are removed before storing; OTP messages keep no text or hash; an OTP is absent from alerts, drafts and the audit log (tested); retention 1–365 days (default 30) deletes snippets |
+| M08-F10 native share / SMS automation | NOT BUILT | P2: needs the native mobile app; no background SMS access is promised |
+
+Privacy note: a screenshot sent for reading goes to the AI provider as an image, including anything visible in it; the page says the image is not stored by THARAA.
+Tests: `tests/unit/sms-parse.test.ts` (8), `tests/integration/sms.test.ts` (11), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m08-01-bank-messages-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

@@ -22,7 +22,7 @@ import { parseAmountMinor, postCapturedTransaction, validateRate, workspaceMoney
  * makes draft creation idempotent; posting is idempotent per draft.
  */
 
-export type Channel = "manual" | "voice" | "chat" | "whatsapp_text" | "whatsapp_voice" | "call";
+export type Channel = "manual" | "voice" | "chat" | "whatsapp_text" | "whatsapp_voice" | "call" | "sms" | "screenshot";
 export type MissingField = "amount" | "currency" | "date" | "category" | "account";
 
 export interface PreviewItem {
@@ -349,3 +349,6 @@ export async function recordNoSpend(ctx: WorkspaceContext, channel: Channel, now
     .returning({ id: spendCheckins.id });
   return { localDate, recorded: rows.length > 0 };
 }
+
+/** Read model of a stored draft (used by other capture sources). */
+export const draftView = toView;
