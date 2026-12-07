@@ -556,6 +556,14 @@ Not covered: the real model's use of the new agent tools (needs the Anthropic ke
 Tests: `tests/integration/support.test.ts` (4), `tests/integration/budget-collab.test.ts` (3), `e2e/passkey.spec.ts` (2), E2E in `e2e/agent.spec.ts`;
 screenshots `docs/screenshots/m25-04-passkeys-ar.png`, `m25-24-support-ar.png`.
 
+## 2w. Calendar export, two-step sign-in, account data export and deletion (M13-F08, M25-F03, M25-F12, M25-F11, added 2026-12-07)
+
+| ID | Status | Notes |
+|---|---|---|
+| M13-F08 calendar export | BUILT + TESTED | «تصدير إلى تقويمك» on the calendar page downloads an `.ics` file (`GET …/calendar/export?from&to&privacy&consent=1`, `src/lib/calendar/ics.ts`). Refused without the consent box (400) and for ranges over ~400 days. **Private** (default) titles are neutral («ثراء: دفعة مستحقة», «دخل متوقع», «موعد اشتراك», «قسط مستحق») with no amounts or names; **detailed** adds name · amount. Only open commitments, goal deadlines and dues; one-way download (no live sync, no Google/Outlook account link) |
+
+Tests: `tests/unit/ics.test.ts` (1), `tests/integration/calendar-export.test.ts` (3), E2E in `e2e/agent.spec.ts`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

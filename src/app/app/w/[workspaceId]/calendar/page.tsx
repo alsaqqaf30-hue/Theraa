@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { addDays, todayIn } from "@/lib/capture/parse";
+import { BASE_PATH } from "@/lib/base-path";
 import { getI18n } from "@/lib/i18n/server";
 import { Money, isCurrencyCode } from "@/lib/money";
 import { accountsForFilter, calendarDay, calendarRange, monthRange, weekRange, type CalendarFilters } from "@/server/services/calendar";
@@ -178,6 +179,20 @@ export default async function CalendarPage({ params, searchParams }: { params: P
           <Link href={`/app/w/${ctx.tenantId}/commitments`} className="text-xs font-semibold underline">{c.manage}</Link>
         </section>
       )}
+
+      <form method="get" action={`${BASE_PATH}/api/v1/workspaces/${ctx.tenantId}/calendar/export`} className="card flex flex-wrap items-end gap-3 p-3 text-sm" data-testid="ics-export">
+        <h2 className="w-full font-semibold">{c.exportTitle}</h2>
+        <label>{c.exportFrom} <input className="input" type="date" name="from" defaultValue={range.from} required /></label>
+        <label>{c.exportTo} <input className="input" type="date" name="to" defaultValue={addDays(range.to, 62)} required /></label>
+        <label>{c.exportPrivacy}{" "}
+          <select name="privacy" className="input" defaultValue="private" data-testid="ics-privacy">
+            <option value="private">{c.exportPrivate}</option>
+            <option value="detailed">{c.exportDetailed}</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="consent" value="1" required data-testid="ics-consent" /> {c.exportConsent}</label>
+        <button className="btn-secondary" type="submit" data-testid="ics-submit">{c.exportButton}</button>
+      </form>
     </div>
   );
 }

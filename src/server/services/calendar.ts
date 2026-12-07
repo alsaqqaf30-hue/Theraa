@@ -1,6 +1,8 @@
 import "server-only";
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { addDays, todayIn } from "@/lib/capture/parse";
+import { buildIcs, type IcsEvent } from "@/lib/calendar/ics";
+import { validationFailed } from "../errors";
 import { assertPermission, type WorkspaceContext } from "../authz/workspace-access";
 import { getDb } from "../db/client";
 import { financialAccounts, journalEntries, journalEntryLines, ledgerAccounts, transactions } from "../db/schema";
@@ -144,4 +146,35 @@ export async function calendarDay(ctx: WorkspaceContext, date: string, filters: 
 
 export async function accountsForFilter(ctx: WorkspaceContext) {
   return getDb().select({ id: financialAccounts.id, name: financialAccounts.name }).from(financialAccounts).where(and(eq(financialAccounts.tenantId, ctx.tenantId), isNull(financialAccounts.archivedAt)));
+}
+
+/**
+ * M13-F08: planned events (open bills/income, trial and cancel-by dates, installment and loan dues) as an
+ * ICS file. Only with explicit consent. Private (default): a neutral title only, with no names, amounts
+ * or descriptions. Detailed: name and amount. Posted money and account details are never exported.
+ */
+export async function calendarIcs(ctx: WorkspaceContext, input: { from: string; to: string; privacy: "private" | "detailed"; consent: boolean }, stamp = new Date()) {
+  if (!input.consent) throw validationFailed([{ path: ["consent"], message: "Confirm that you want to export these dates", code: "consent_required" }]);
+  if (input.from > input.to) throw validationFailed([{ path: ["from"], message: "The start date must be on or before the end date", code: "invalid" }]);
+  if (Number(new Date(`${input.to}T00:00:00Z`)) - Number(new Date(`${input.from}T00:00:00Z`)) > 400 * 86_400_000) throw validationFailed([{ path: ["to"], message: "Up to about 13 months at a time", code: "too_long" }]);
+  const r = await calendarRange(ctx, input.from, input.to, { show: "due", state: "open" });
+  const priv = input.privacy !== "detailed";
+  const events: IcsEvent[] = [];
+  for (const d of r.days) {
+    for (const e of d.events) {
+      events.push({
+        uid: `c-${e.commitmentId}-${e.dueDate}@tharaa`,
+        date: e.effectiveDate,
+        summary: priv ? (e.kind === "income" ? "ثراء: دخل متوقع" : "ثراء: دفعة مستحقة") : `${e.name} · ${e.amount} ${e.currency}`,
+        description: priv ? null : e.kind === "income" ? "دخل متوقع (غير مرحّل)" : "دفعة مستحقة (غير مرحّلة)",
+      });
+    }
+    for (const dl of d.deadlines) {
+      events.push({ uid: `d-${dl.commitmentId}-${dl.type}-${dl.date}@tharaa`, date: dl.date, summary: priv ? "ثراء: موعد اشتراك" : `${dl.name} · ${dl.type === "trial" ? "نهاية التجربة" : "آخر موعد للإلغاء"}` });
+    }
+    for (const du of d.dues) {
+      events.push({ uid: `${du.source}-${du.id}-${du.no}@tharaa`, date: d.date, summary: priv ? "ثراء: قسط مستحق" : `${du.name} #${du.no} · ${du.amount} ${du.currency}` });
+    }
+  }
+  return { body: buildIcs("ثراء", events, stamp), count: events.length };
 }

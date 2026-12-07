@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { createBusiness, newEmail, registerVerifiedWithPersonal, SHOTS } from "./helpers";
 
 /**
@@ -123,6 +124,17 @@ test("calendar: the day with the posted entry shows its total; opening it lists 
   await page.screenshot({ path: `${SHOTS}/m13-01-calendar-ar.png`, fullPage: true });
   await page.getByTestId("cal-view-week").click();
   await expect(page.getByTestId("cal-day")).toHaveCount(7);
+});
+
+test("calendar export: consent required; download is a private .ics without amounts", async () => {
+  await page.goto(`/app/w/${ws}/calendar`);
+  await expect(page.getByTestId("ics-export")).toBeVisible();
+  await page.getByTestId("ics-consent").check();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("ics-submit").click()]);
+  const path = await download.path();
+  const text = readFileSync(path, "utf8");
+  expect(text).toContain("BEGIN:VCALENDAR");
+  expect(text).not.toMatch(/SUMMARY:.*\d+\.\d{2}/);
 });
 
 test("goals: create, add money, progress shows; nothing counts as spending", async () => {
