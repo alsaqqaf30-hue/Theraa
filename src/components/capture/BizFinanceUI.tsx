@@ -19,7 +19,7 @@ export interface Field {
 const errText = (t: P5, err: unknown) => (err instanceof ApiClientError ? `${t.drafts.failed} (${err.message})` : t.drafts.failed);
 
 /** One small form that sends its fields as JSON and refreshes the page (M03 forms). */
-export function JsonForm({ t, path, method = "POST", fields, fixed, submit, testId }: { t: P5; path: string; method?: "POST" | "PUT"; fields: Field[]; fixed?: Record<string, unknown>; submit: string; testId: string }) {
+export function JsonForm({ t, path, method = "POST", fields, fixed, submit, testId }: { t: P5; path: string; method?: "POST" | "PUT" | "DELETE"; fields: Field[]; fixed?: Record<string, unknown>; submit: string; testId: string }) {
   const router = useRouter();
   const init = Object.fromEntries(fields.map((f) => [f.name, f.initial ?? (f.type === "select" ? (f.options?.[0]?.value ?? "") : "")]));
   const [v, setV] = useState<Record<string, string>>(init);

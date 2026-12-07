@@ -339,6 +339,27 @@ fields had no border. It is now defined in `globals.css`; screenshots of those p
 
 Tests: `tests/integration/bizfinance.test.ts` (9), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m03-01-business-finance-ar.png`.
 
+## 2m. Consolidated view (M04, added 2026-12-07)
+
+Page `/app/combined` now shows real figures (labelled «تقرير إداري مجمّع — ليس قوائم مالية نظامية»). Service `src/server/services/group.ts`,
+tables `group_settings`, `group_fx_rates`, `group_ownership`, `group_links` (migration 0025), API under `/api/v1/combined/` (report, settings,
+rates, ownership, links). Scope = every workspace where the user has `reports:read`, re-checked on every request.
+
+| ID | Status | Notes |
+|---|---|---|
+| M04-F01 scope selection | BUILT + TESTED | All workspaces or businesses only; a revoked workspace drops out at once |
+| M04-F02 all-business view | BUILT + TESTED | A personal expense does not change the all-business totals |
+| M04-F03 transfer elimination | BUILT + TESTED | Link two posted transactions in different workspaces; a linked 1000 personal→business gives zero external flow, no group income; a link can be used once |
+| M04-F04 intercompany | BUILT + TESTED | Matched 500 between two businesses eliminated once |
+| M04-F05 owner contribution | BUILT + TESTED | Shown under owner flows, eliminated from group income/expense |
+| M04-F06 owner distribution | BUILT + TESTED | 500 distribution visible, not group income |
+| M04-F07 currency | BUILT + TESTED | Reporting currency setting; manual dated rates (direct or inverse, latest ≤ date). Missing rate → workspace flagged and excluded, report marked incomplete; original currency kept. **No live rate feed** |
+| M04-F08 ownership | BUILT + TESTED | Ownership % per business; "by ownership" view scales figures; a stake asset mapped to the business is excluded so it is not counted twice (40% of 10000 = 4000) |
+| M04-F09 net worth | BUILT + TESTED | Assets − liabilities per workspace, converted, summed |
+| M04-F10 reconciliation | BUILT + TESTED | Per-entity rows − eliminations = combined, with a check flag |
+
+Tests: `tests/integration/group.test.ts` (8), E2E `e2e/phase1a.spec.ts` (combined figures + scopes); screenshot `docs/screenshots/m04-01-combined-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

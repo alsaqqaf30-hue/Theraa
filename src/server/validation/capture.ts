@@ -518,3 +518,11 @@ export const statementQuerySchema = z.object({
   basis: z.enum(["accrual", "cash"]).optional(),
   by: z.enum(["project", "cost_center"]).optional(),
 });
+
+// ------------------------------------------------ M04 consolidated
+
+export const groupReportQuerySchema = z.object({ scope: z.enum(["all", "businesses"]).optional(), from: date, to: date, asOf: date.optional(), view: z.enum(["full", "ownership"]).optional() });
+export const groupCurrencySchema = z.object({ reportingCurrency: z.string().length(3) }).strict();
+export const groupRateSchema = z.object({ from: z.string().length(3), to: z.string().length(3), rate: z.string().trim().max(26), asOf: date, source: z.string().max(120).nullish() }).strict();
+export const groupOwnershipSchema = z.object({ workspaceId: uuid, ownershipPct: z.string().trim().max(6), stakeAssetId: uuid.nullish() }).strict();
+export const groupLinkSchema = z.object({ kind: z.enum(["transfer", "owner_contribution", "owner_distribution", "intercompany"]), aTransactionId: uuid, bTransactionId: uuid, note: z.string().max(200).nullish() }).strict();

@@ -80,7 +80,7 @@ test("full Phase 1A journey: onboarding, business, switcher, modes, combined, la
   await page.locator("[data-testid=mode-combined]:visible").click();
   await expect(page.getByTestId("combined-view")).toBeVisible();
   await expect(page.getByTestId("combined-workspaces").locator("li")).toHaveCount(3);
-  await expect(page.getByTestId("combined-figures-notice")).toBeVisible();
+  await expect(page.getByTestId("combined-figures")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/06-combined-view-ar-desktop.png`, fullPage: true });
   await page.goto("/app/combined?scope=businesses");
   await expect(page.getByTestId("combined-workspaces").locator("li")).toHaveCount(2);
