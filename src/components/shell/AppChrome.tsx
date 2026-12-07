@@ -46,7 +46,8 @@ function navFor(active: ActiveScope, t: ShellT): NavItem[] {
       ...(active.workspace.kind === "personal" ? [{ href: `${base}/personal`, label: t.nav.personalFinance, icon: HeartHandshake }] : []),
       ...(active.workspace.kind === "business" ? [{ href: `${base}/business`, label: t.nav.business, icon: FileText }] : []),
       ...(active.workspace.kind === "business" ? [{ href: `${base}/finance`, label: t.nav.bizFinance, icon: Landmark }] : []),
-      ...(active.workspace.kind === "business" ? [{ href: `${base}/members`, label: t.nav.members, icon: Users }] : []),
+      ...(active.workspace.kind === "household" ? [{ href: `${base}/household`, label: t.nav.household, icon: HeartHandshake }] : []),
+      ...(active.workspace.kind !== "personal" ? [{ href: `${base}/members`, label: t.nav.members, icon: Users }] : []),
       { href: `${base}/settings`, label: t.nav.workspaceSettings, icon: Settings2 },
     ];
   }

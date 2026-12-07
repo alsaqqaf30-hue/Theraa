@@ -1,6 +1,6 @@
 "use client";
 
-import { Briefcase, Check, ChevronDown, Layers, Plus, User } from "lucide-react";
+import { Briefcase, Check, ChevronDown, Home, Layers, Plus, User } from "lucide-react";
 import Link from "next/link";
 import type { ActiveScope, ShellT, ShellWorkspace } from "./types";
 import { useDisclosure } from "./useDisclosure";
@@ -29,6 +29,7 @@ export function WorkspaceSwitcher({ t, workspaces, active }: { t: ShellT; worksp
   const { open, setOpen, ref, triggerRef } = useDisclosure();
   const personal = workspaces.find((w) => w.kind === "personal");
   const businesses = workspaces.filter((w) => w.kind === "business");
+  const households = workspaces.filter((w) => w.kind === "household");
   const close = () => setOpen(false);
 
   const label =
@@ -43,7 +44,9 @@ export function WorkspaceSwitcher({ t, workspaces, active }: { t: ShellT; worksp
     active.type === "workspace"
       ? active.workspace.kind === "personal"
         ? t.workspace.personalBadge
-        : t.workspace.businessBadge
+        : active.workspace.kind === "household"
+          ? t.workspace.householdBadge
+          : t.workspace.businessBadge
       : active.type === "combined"
         ? t.modes.combined
         : "";
@@ -80,6 +83,11 @@ export function WorkspaceSwitcher({ t, workspaces, active }: { t: ShellT; worksp
             <Item key={b.id} href={`/app/w/${b.id}`} onClick={close} active={active.type === "workspace" && active.workspace.id === b.id} icon={<Briefcase className="size-4" />} label={b.displayName} sub={b.baseCurrency} testId="switch-business" />
           ))}
           <Item href="/app/businesses/new" onClick={close} icon={<Plus className="size-4" />} label={t.switcher.addBusiness} testId="switch-add-business" />
+          <p className="px-3 pb-1 pt-3 text-xs font-semibold text-muted">{t.switcher.households}</p>
+          {households.map((h) => (
+            <Item key={h.id} href={`/app/w/${h.id}`} onClick={close} active={active.type === "workspace" && active.workspace.id === h.id} icon={<Home className="size-4" />} label={h.displayName} sub={h.baseCurrency} testId="switch-household" />
+          ))}
+          <Item href="/app/households/new" onClick={close} icon={<Plus className="size-4" />} label={t.switcher.addHousehold} testId="switch-add-household" />
           <div className="my-2 border-t border-border" />
           <p className="px-3 pb-1 pt-1 text-xs font-semibold text-muted">{t.switcher.combinedViews}</p>
           <Item href="/app/combined?scope=all" onClick={close} active={active.type === "combined" && active.scope === "all"} icon={<Layers className="size-4" />} label={t.switcher.allWorkspaces} testId="switch-combined" />

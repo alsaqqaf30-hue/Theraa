@@ -135,7 +135,7 @@ export default async function CombinedPage({ searchParams }: { searchParams: Pro
                     {w.kind === "business" ? <Briefcase className="size-4" aria-hidden /> : <User className="size-4" aria-hidden />}
                   </span>
                   <span className="flex-1 text-sm font-medium">{w.name}</span>
-                  <span className="chip bg-surface-2 text-muted">{w.kind === "business" ? t.workspace.businessBadge : t.workspace.personalBadge}</span>
+                  <span className="chip bg-surface-2 text-muted">{w.kind === "business" ? t.workspace.businessBadge : w.kind === "household" ? t.workspace.householdBadge : t.workspace.personalBadge}</span>
                   <span className="tabular text-xs text-muted">{w.baseCurrency}</span>
                 </Link>
               </li>

@@ -569,6 +569,23 @@ screenshots `docs/screenshots/m25-04-passkeys-ar.png`, `m25-24-support-ar.png`.
 Tests: `tests/unit/ics.test.ts` (1), `tests/integration/calendar-export.test.ts` (3), `tests/integration/two-factor.test.ts` (3), `tests/integration/account-data.test.ts` (6), schema test for deferrable keys, `e2e/security.spec.ts` (2), E2E in `e2e/agent.spec.ts`;
 screenshots `docs/screenshots/m25-03-two-factor-setup-ar.png`, `m25-11-privacy-ar.png`.
 
+## 2x. Family space (M24-F07, M02-F09, added 2026-12-07)
+
+Founder decision 2026-12-07: a **new family (household) space** where each account or category is shared or private.
+How "private" is kept private: a private item is stored in the member's own personal space, which can never be
+shared (invitations to it are refused, 403). So no page, API, report, export or the AI agent of another member can
+reach it; the existing, tested tenant isolation does the work. Shared items live in the family space.
+
+| ID | Status | Notes |
+|---|---|---|
+| M24-F07 family workspace | BUILT + TESTED | New workspace kind `household` (migration 0036), «إنشاء مساحة أسرة» in the workspace switcher (`/app/households/new`, `POST /api/v1/workspaces/households`). Invitations, roles, approvals and activity work as in business spaces (suggested: parents Admin, children Contributor so their spending waits for approval, Viewer). Adding an account in the family space asks «من يراه؟»: shared (created here) or private (created in your personal space; `POST …/household/accounts`). Family categories = personal list + «مساهمات أفراد الأسرة» + «مصروف الأبناء» |
+| M02-F09 household finance | BUILT + TESTED | Family page (`/app/w/[id]/household`, `GET …/household?month=`): shared spending, contributions, per member (paid / put in), by category; needs reports:read (a child does not see totals). «المساهمة في مال الأسرة» moves money from your private account into a shared one: expense «دعم الأسرة» in your personal space + income «مساهمات أفراد الأسرة» here, posted together and linked so the combined view does not count it twice (`POST …/household/contributions`, same currency only) |
+
+Not built: per-category privacy *inside* the family space (a category is either a family one or a personal one);
+adding custom categories (no category-create feature anywhere yet); a contribution in a different currency.
+
+Tests: `tests/integration/household.test.ts` (5), `e2e/household.spec.ts` (1); screenshot `docs/screenshots/m24-07-household-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
@@ -580,7 +597,7 @@ screenshots `docs/screenshots/m25-03-two-factor-setup-ar.png`, `m25-11-privacy-a
 | M24-F09 approval | BUILT + TESTED | Staff drafts stay unposted until someone with `transactions:post` approves. **No amount thresholds or selected-category rules.** |
 | M24-F10 activity | BUILT + TESTED | Who created / approved / edited / voided, with time, on the Members page (audit:read) |
 | M24-F11 revoke | BUILT + TESTED (revoke) · ownership transfer NOT BUILT | A removed member gets 404 on the next request with the same session |
-| M24-F07 family workspace | NOT BUILT | |
+| M24-F07 family workspace | BUILT + TESTED | See §2x |
 | M24-F12 shared-budget concurrency | PARTIAL | See §2v |
 
 ## 4. Not done, by name
@@ -588,7 +605,7 @@ screenshots `docs/screenshots/m25-03-two-factor-setup-ar.png`, `m25-11-privacy-a
 - Phase 1: void **restore**; editing transfers/refunds (void and re-enter instead); refunds of income; transfer between two non-base currencies; attachments (M06-F15, needs storage D09).
 - Phase 2: PDF statements, statement OCR and multi-page PDF extraction (M07-F01/F04, F10 for PDF) need a PDF/OCR provider and storage (D09). CSV/Excel import and the Google Sheet wizard are built (§2q).
 - Phase 3: daily/custom recurrence; reschedule one occurrence; recurring detection; trial/renewal alerts; auto-post; recurring analytics beyond annualised cost; commitments are not shown inside the budget screen.
-- Phase 4: ownership transfer with re-authentication; family shared workspace; per-account/category permission scoping; approval thresholds; real invitation email (needs D09); after signing in, the invite link must be opened again (no automatic return).
+- Phase 4: ownership transfer with re-authentication; per-account/category permission scoping; approval thresholds; real invitation email (needs D09); after signing in, the invite link must be opened again (no automatic return).
 - Phase 5 open decisions are unchanged (Meta WhatsApp account and paid sending, speech-to-text provider for WhatsApp voice notes, telephony provider).
 
 ## 5. Tests in this round

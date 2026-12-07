@@ -104,7 +104,7 @@ beforeAll(async () => {
 describe("E02 migrations and reference data", () => {
   it("applied all versioned migrations", async () => {
     const rows = await getDb().execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
-    expect(rows[0].n).toBe(36);
+    expect(rows[0].n).toBe(37);
   });
 
   it("every plain foreign key is deferrable, so a workspace purge (M25-F11) can delete linked rows", async () => {

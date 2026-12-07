@@ -14,7 +14,7 @@ import { effectivePermissions, type Permission, type Role } from "./permissions"
  */
 export interface WorkspaceContext {
   readonly tenantId: string;
-  readonly kind: "personal" | "business";
+  readonly kind: "personal" | "business" | "household";
   readonly userId: string;
   readonly membershipId: string;
   readonly role: Role;

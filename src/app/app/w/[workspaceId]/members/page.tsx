@@ -9,7 +9,7 @@ export default async function MembersPage({ params }: { params: Promise<{ worksp
   const { ctx } = await getPageWorkspace((await params).workspaceId);
   const { locale, t } = await getI18n();
   const m = t.ops.members;
-  if (ctx.kind !== "business") {
+  if (ctx.kind === "personal") {
     return (
       <div className="space-y-6">
         <PageHeader title={m.title} />
@@ -36,6 +36,7 @@ export default async function MembersPage({ params }: { params: Promise<{ worksp
   return (
     <div className="space-y-6" data-testid="members-page">
       <PageHeader title={m.title} />
+      {ctx.kind === "household" && <p className="card p-4 text-sm" data-testid="household-roles">{t.p5.household.rolesHint}</p>}
       <section className="space-y-3" aria-labelledby="mem-h">
         <h2 id="mem-h" className="text-lg font-semibold">{m.current}</h2>
         <ul className="card divide-y divide-border" data-testid="member-list">

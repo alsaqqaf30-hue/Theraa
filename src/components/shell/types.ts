@@ -2,7 +2,7 @@ import type { Dictionary } from "@/lib/i18n";
 
 export interface ShellWorkspace {
   id: string;
-  kind: "personal" | "business";
+  kind: "personal" | "business" | "household";
   displayName: string;
   baseCurrency: string;
   role: string;

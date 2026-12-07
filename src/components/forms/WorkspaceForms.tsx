@@ -116,7 +116,7 @@ export function BusinessForm({ t, locale }: { t: T; locale: "ar" | "en" }) {
 
 interface WorkspaceDetail {
   id: string;
-  kind: "personal" | "business";
+  kind: "personal" | "business" | "household";
   displayName: string;
   baseCurrency: string;
   timezone: string;

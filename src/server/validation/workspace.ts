@@ -42,6 +42,15 @@ export const createPersonalWorkspaceSchema = z
   })
   .strict();
 
+export const createHouseholdSchema = z
+  .object({
+    displayName: name(120),
+    baseCurrency: currency.default("AED"),
+    timezone: timezone.default("Asia/Dubai"),
+    fiscalYearStartMonth: z.number().int().min(1).max(12).default(1),
+  })
+  .strict();
+
 export const createBusinessSchema = z
   .object({
     legalName: name(160),

@@ -13,7 +13,7 @@ export default async function RemindersPage() {
   const session = await requirePageSession();
   const { t } = await getI18n();
   const p5 = t.p5;
-  const labels = { personal: t.workspace.personalBadge, business: t.workspace.businessBadge };
+  const labels = { personal: t.workspace.personalBadge, business: t.workspace.businessBadge, household: t.workspace.householdBadge };
   const [settings, runs, workspaces, prefs, notices, readable] = await Promise.all([
     getReminderSettings(session.user.id),
     recentRuns(session.user.id),

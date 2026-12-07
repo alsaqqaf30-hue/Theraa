@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/UnavailableNotice";
 import { getI18n } from "@/lib/i18n/server";
 import { CURRENCY_CODES, Money, isCurrencyCode } from "@/lib/money";
 import { listArchivedAccounts } from "@/server/services/accounts";
+import { personalWorkspaceId } from "@/server/services/household";
 import { listAccounts, workspaceMoneySettings } from "@/server/services/ledger";
 import { getPageWorkspace } from "../access";
 
@@ -15,6 +16,7 @@ export default async function AccountsPage({ params }: { params: Promise<{ works
   const A = p5.accounts;
   const ws = ctx.tenantId;
   const canWrite = ctx.permissions.has("accounts:write");
+  const household = ctx.kind === "household" ? { t: p5.household, personalId: await personalWorkspaceId(ctx.userId) } : undefined;
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const banks = accounts.filter((a) => a.kind === "bank_current" || a.kind === "bank_savings");
   // F11: grouped by label (institution groups), in display order inside each group.
@@ -62,7 +64,7 @@ export default async function AccountsPage({ params }: { params: Promise<{ works
           </section>
         ))
       )}
-      {canWrite && <AccountForm t={p5} workspaceId={ws} baseCurrency={base} currencies={[base, ...CURRENCY_CODES.filter((c) => c !== base)]} />}
+      {canWrite && <AccountForm t={p5} workspaceId={ws} baseCurrency={base} currencies={[base, ...CURRENCY_CODES.filter((c) => c !== base)]} household={household} />}
       {canWrite && banks.length > 0 && (
         <section className="card space-y-3 p-5" aria-labelledby="dc-h">
           <h2 id="dc-h" className="text-base font-semibold">{A.debitCard}</h2>

@@ -12,7 +12,7 @@ export default async function WhatsAppPage() {
   const identity = await getIdentity(session.user.id);
   const mode = whatsappMode();
   const log = await recentChannelLog(identity?.id ?? null);
-  const workspaces = await writableWorkspaces(session.user.id, { personal: t.workspace.personalBadge, business: t.workspace.businessBadge });
+  const workspaces = await writableWorkspaces(session.user.id, { personal: t.workspace.personalBadge, business: t.workspace.businessBadge, household: t.workspace.householdBadge });
   const time = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ");
   return (
     <div className="max-w-3xl space-y-6" data-testid="whatsapp-page" data-mode={mode}>
