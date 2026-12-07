@@ -526,3 +526,20 @@ export const groupCurrencySchema = z.object({ reportingCurrency: z.string().leng
 export const groupRateSchema = z.object({ from: z.string().length(3), to: z.string().length(3), rate: z.string().trim().max(26), asOf: date, source: z.string().max(120).nullish() }).strict();
 export const groupOwnershipSchema = z.object({ workspaceId: uuid, ownershipPct: z.string().trim().max(6), stakeAssetId: uuid.nullish() }).strict();
 export const groupLinkSchema = z.object({ kind: z.enum(["transfer", "owner_contribution", "owner_distribution", "intercompany"]), aTransactionId: uuid, bTransactionId: uuid, note: z.string().max(200).nullish() }).strict();
+
+// ------------------------------------------------ M02 personal finance
+
+export const personalQuerySchema = z.object({
+  report: z.enum(["summary", "family", "giving", "health"]),
+  from: date.optional(),
+  to: date.optional(),
+  year: z.coerce.number().int().optional(),
+  asOf: date.optional(),
+  recipients: z.string().max(2000).optional(),
+});
+export const categoryUpdateSchema = z.object({ nameAr: z.string().max(60).optional(), nameEn: z.string().max(60).optional(), spendingClass: z.enum(["essential", "discretionary"]).nullable().optional() }).strict();
+export const recipientSchema = z.object({ name: z.string().trim().min(1).max(80), relation: z.string().max(40).nullish() }).strict();
+export const assignRecipientSchema = z.object({ transactionId: uuid, recipientId: uuid.nullable() }).strict();
+export const paidOnBehalfSchema = z.object({ person: z.string().trim().min(1).max(80), accountId: uuid, amount: decimal, date, description: z.string().max(200).nullish() }).strict();
+export const repaymentSchema = z.object({ accountId: uuid, amount: decimal, date }).strict();
+export const givingTargetSchema = z.object({ year: z.number().int().min(2000).max(2100), amount: decimal.nullable() }).strict();

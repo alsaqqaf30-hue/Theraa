@@ -390,6 +390,34 @@ test("business finance: accrual vs cash revenue, owner deposit, a reimbursed cos
   await page.screenshot({ path: `${SHOTS}/m03-01-business-finance-ar.png`, fullPage: true });
 });
 
+test("personal finance: health, family support, money paid for someone and repaid, giving target, rename a category", async () => {
+  await page.goto(`/app/w/${ws}/personal`);
+  await expect(page.getByTestId("personal-page")).toBeVisible();
+  await expect(page.getByTestId("pf-health")).toBeVisible();
+  await page.getByTestId("pf-recipient-form-name").fill("الوالدة");
+  await page.getByTestId("pf-recipient-form-submit").click();
+  await expect(page.getByTestId("pf-recipient-chip")).toHaveCount(1);
+  await page.getByTestId("pf-assign-form-submit").click();
+  await expect(page.getByTestId("pf-assign-form-msg")).toHaveText("تم");
+  await expect(page.getByTestId("pf-family-total")).not.toHaveText("0.00");
+  await page.getByTestId("pf-onbehalf-form-person").fill("صديق تجريبي");
+  await page.getByTestId("pf-onbehalf-form-amount").fill("200");
+  await page.getByTestId("pf-onbehalf-form-submit").click();
+  await expect(page.getByTestId("pf-outstanding")).toHaveText("200.00");
+  await page.getByTestId("pf-repay-form-amount").fill("50");
+  await page.getByTestId("pf-repay-form-submit").click();
+  await expect(page.getByTestId("pf-receivable-left")).toHaveText("150.00");
+  await page.getByTestId("pf-target-form-amount").fill("1000");
+  await page.getByTestId("pf-target-form-submit").click();
+  await expect(page.getByTestId("pf-target")).toHaveText("1000.00");
+  await page.screenshot({ path: `${SHOTS}/m02-01-personal-finance-ar.png`, fullPage: true });
+  await page.goto(`/app/w/${ws}/categories`);
+  await page.getByTestId("cat-edit-ar").fill("الراتب الشهري");
+  await page.getByTestId("cat-edit-submit").click();
+  await expect(page.getByTestId("cat-edit-msg")).toHaveText("تم");
+  await expect(page.getByTestId("categories-income")).toContainText("الراتب الشهري");
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

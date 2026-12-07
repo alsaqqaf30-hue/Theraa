@@ -86,6 +86,7 @@ export const ar = {
     assets: "الأصول والاستثمارات",
     forecast: "التنبؤ المالي",
     bizFinance: "المالية التجارية",
+    personalFinance: "المالية الشخصية",
     installments: "التقسيط",
     loans: "القروض",
     goals: "الأهداف",
@@ -215,7 +216,7 @@ export const ar = {
   },
   categories: {
     title: "التصنيفات",
-    subtitle: "التصنيفات الافتراضية لهذه المساحة. التعديل والدمج والأرشفة تأتي في نقطة التحقق B.",
+    subtitle: "التصنيفات الافتراضية لهذه المساحة. يمكنك تغيير الاسم ونوع الإنفاق؛ الحركات تبقى مرتبطة بالفئة.",
     income: "الدخل",
     expense: "المصروفات",
     essential: "أساسي",
@@ -225,6 +226,7 @@ export const ar = {
     name: "الاسم",
     class: "النوع",
     classes: { asset: "أصل", liability: "التزام", equity: "حقوق ملكية", income: "دخل", expense: "مصروف" },
+    edit: "تعديل فئة", category: "الفئة", nameAr: "الاسم بالعربية", nameEn: "الاسم بالإنجليزية", spendingClass: "نوع الإنفاق", unclassified: "غير مصنّف", save: "حفظ",
   },
   profile: {
     title: "الملف الشخصي والتفضيلات",

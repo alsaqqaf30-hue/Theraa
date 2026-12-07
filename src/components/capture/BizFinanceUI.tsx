@@ -19,7 +19,7 @@ export interface Field {
 const errText = (t: P5, err: unknown) => (err instanceof ApiClientError ? `${t.drafts.failed} (${err.message})` : t.drafts.failed);
 
 /** One small form that sends its fields as JSON and refreshes the page (M03 forms). */
-export function JsonForm({ t, path, method = "POST", fields, fixed, submit, testId }: { t: P5; path: string; method?: "POST" | "PUT" | "DELETE"; fields: Field[]; fixed?: Record<string, unknown>; submit: string; testId: string }) {
+export function JsonForm({ t, path, method = "POST", fields, fixed, submit, testId }: { t: P5; path: string; method?: "POST" | "PUT" | "PATCH" | "DELETE"; fields: Field[]; fixed?: Record<string, unknown>; submit: string; testId: string }) {
   const router = useRouter();
   const init = Object.fromEntries(fields.map((f) => [f.name, f.initial ?? (f.type === "select" ? (f.options?.[0]?.value ?? "") : "")]));
   const [v, setV] = useState<Record<string, string>>(init);
@@ -97,5 +97,64 @@ export function CostClassSelect({ t, workspaceId, categoryId, value }: { t: P5; 
       <option value="overhead">{B.overheadCost}</option>
       <option value="direct">{B.directCost}</option>
     </select>
+  );
+}
+
+/** Rename a category or change its spending class (M02-F02/F05). Links stay by id. */
+export function CategoryEditForm({ t, workspaceId, categories, labels }: {
+  t: P5;
+  workspaceId: string;
+  categories: { id: string; label: string; nameAr: string; nameEn: string; kind: string; spendingClass: string | null }[];
+  labels: { category: string; nameAr: string; nameEn: string; cls: string; none: string; essential: string; discretionary: string; save: string };
+}) {
+  const router = useRouter();
+  const [id, setId] = useState(categories[0]?.id ?? "");
+  const cur = categories.find((c) => c.id === id);
+  const [nameAr, setAr] = useState(cur?.nameAr ?? "");
+  const [nameEn, setEn] = useState(cur?.nameEn ?? "");
+  const [cls, setCls] = useState(cur?.spendingClass ?? "");
+  const [msg, setMsg] = useState<string | null>(null);
+  const pick = (v: string) => {
+    const c = categories.find((x) => x.id === v);
+    setId(v);
+    setAr(c?.nameAr ?? "");
+    setEn(c?.nameEn ?? "");
+    setCls(c?.spendingClass ?? "");
+  };
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2 text-sm"
+      data-testid="cat-edit-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setMsg(null);
+        try {
+          const body: Record<string, unknown> = { nameAr, nameEn };
+          if (cur?.kind === "expense") body.spendingClass = cls || null;
+          await api(`/workspaces/${workspaceId}/categories/${id}`, { method: "PATCH", body });
+          setMsg(t.bizfin.done);
+          router.refresh();
+        } catch (err) {
+          setMsg(errText(t, err));
+        }
+      }}
+    >
+      <label className="flex flex-col gap-1"><span className="text-xs text-muted">{labels.category}</span>
+        <select className="field-input appearance-auto" value={id} onChange={(e) => pick(e.target.value)} data-testid="cat-edit-id">
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1"><span className="text-xs text-muted">{labels.nameAr}</span><input className="field-input" dir="rtl" value={nameAr} onChange={(e) => setAr(e.target.value)} required data-testid="cat-edit-ar" /></label>
+      <label className="flex flex-col gap-1"><span className="text-xs text-muted">{labels.nameEn}</span><input className="field-input" dir="ltr" value={nameEn} onChange={(e) => setEn(e.target.value)} required data-testid="cat-edit-en" /></label>
+      {cur?.kind === "expense" && (
+        <label className="flex flex-col gap-1"><span className="text-xs text-muted">{labels.cls}</span>
+          <select className="field-input appearance-auto" value={cls} onChange={(e) => setCls(e.target.value)} data-testid="cat-edit-class">
+            <option value="">{labels.none}</option><option value="essential">{labels.essential}</option><option value="discretionary">{labels.discretionary}</option>
+          </select>
+        </label>
+      )}
+      <button className="btn-primary" type="submit" data-testid="cat-edit-submit">{labels.save}</button>
+      {msg && <span role="status" className="text-xs text-muted" data-testid="cat-edit-msg">{msg}</span>}
+    </form>
   );
 }

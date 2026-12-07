@@ -88,6 +88,7 @@ export const en: Dictionary = {
     assets: "Assets & investments",
     forecast: "Forecast",
     bizFinance: "Business finance",
+    personalFinance: "Personal finance",
     installments: "Installments",
     loans: "Loans",
     goals: "Goals",
@@ -217,7 +218,7 @@ export const en: Dictionary = {
   },
   categories: {
     title: "Categories",
-    subtitle: "Default categories created for this workspace. Editing, merging and archiving arrive in Checkpoint B.",
+    subtitle: "Default categories for this workspace. You can rename them and set the spending type; transactions stay linked.",
     income: "Income",
     expense: "Expenses",
     essential: "Essential",
@@ -227,6 +228,7 @@ export const en: Dictionary = {
     name: "Name",
     class: "Type",
     classes: { asset: "Asset", liability: "Liability", equity: "Equity", income: "Income", expense: "Expense" },
+    edit: "Edit a category", category: "Category", nameAr: "Arabic name", nameEn: "English name", spendingClass: "Spending type", unclassified: "Unclassified", save: "Save",
   },
   profile: {
     title: "Profile and preferences",

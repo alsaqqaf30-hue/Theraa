@@ -360,6 +360,28 @@ rates, ownership, links). Scope = every workspace where the user has `reports:re
 
 Tests: `tests/integration/group.test.ts` (8), E2E `e2e/phase1a.spec.ts` (combined figures + scopes); screenshot `docs/screenshots/m04-01-combined-ar.png`.
 
+## 2n. Personal finance (M02, added 2026-12-07)
+
+Page `/app/w/{id}/personal` (personal workspace only; nav «المالية الشخصية»). Service `src/server/services/personal.ts`; tables
+`personal_recipients`, `transaction_recipients`, `personal_receivables`, `personal_receivable_payments`, `giving_targets` (migration 0026);
+API `/api/v1/workspaces/{id}/personal` (GET `report=summary|family|giving|health`), `personal/recipients` (+`/assign`, `/{id}` DELETE),
+`personal/receivables` (+`/{id}` repayment), `personal/giving-target` (PUT), and `categories/{id}` (PATCH rename/spending type).
+
+| ID | Status | Notes |
+|---|---|---|
+| M02-F01 onboarding | BUILT + TESTED | Personal workspace records an expense with no business (existing E2E) |
+| M02-F02 categories | BUILT + TESTED | Rename (Arabic/English) on the Categories page; the renamed category keeps its 300 of transactions (links are by id) |
+| M02-F03 income sources | BUILT + TESTED | Income grouped by top-level income category: salary 12000 and project 3000 shown apart, with share |
+| M02-F04 family support | BUILT + TESTED | Recipients by name (optional relation, no contact details); one recipient per expense; report filters each recipient alone (1500 vs 1200) |
+| M02-F05 essential/discretionary | BUILT + TESTED | Class from the category, else its parent, else «غير مصنّف»; the three add up to the expense total; changeable per category |
+| M02-F06 commitments | BUILT + TESTED | Already covered by M14 commitments (a paid occurrence is no longer overdue) |
+| M02-F07 paid for someone | BUILT + TESTED | DR 1900 / CR bank; repayments DR bank / CR 1900; partial allowed, over-repayment 400, no income or expense recorded |
+| M02-F08 giving | BUILT + TESTED | Charity category (and sub-categories) for the calendar year vs an optional target; a voided donation drops out |
+| M02-F09 household budget | NOT BUILT | Needs category-level visibility for household members (shared vs private categories) |
+| M02-F10 health snapshot | BUILT + TESTED | Formulas shown on the page; emergency coverage N/A without a spending baseline; debt burden N/A without income |
+
+Tests: `tests/integration/personal.test.ts` (10), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m02-01-personal-finance-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |
