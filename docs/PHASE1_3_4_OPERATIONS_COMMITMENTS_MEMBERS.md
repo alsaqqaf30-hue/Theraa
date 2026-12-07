@@ -382,6 +382,30 @@ API `/api/v1/workspaces/{id}/personal` (GET `report=summary|family|giving|health
 
 Tests: `tests/integration/personal.test.ts` (10), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m02-01-personal-finance-ar.png`.
 
+## 2o. Accounts (M05, added 2026-12-07)
+
+Service `src/server/services/accounts.ts`; table `account_reconciliations` and column `transactions.pending` (migration 0027).
+Pages: `/app/w/{id}/accounts` (groups, last four, debit cards, order, archive/restore) and `/app/w/{id}/accounts/{accountId}`
+(cleared/pending/projected, balance history, reconciliation, edit). API under `accounts/` (`debit-cards`, `order`, `{id}` PATCH,
+`{id}/move`, `{id}/balances`, `{id}/history`, `{id}/reconciliations`) and `transactions/{id}/pending`.
+
+| ID | Status | Notes |
+|---|---|---|
+| M05-F01 bank register | BUILT + TESTED | Current/savings (business workspaces too) with institution and last four digits only; a full number is refused (400) |
+| M05-F02 cash | BUILT + TESTED | ATM withdrawal = transfer bank → cash; no expense |
+| M05-F03 debit cards | BUILT + TESTED | Card linked to a bank account; a 50 card purchase lowers the bank once; the card shows no balance; bank↔card transfer refused |
+| M05-F04 digital wallets | BUILT + TESTED | Top-up = transfer; no income |
+| M05-F05 opening balances | BUILT + TESTED | Opening equity; excluded from income/expense |
+| M05-F06 account currency | BUILT + TESTED | Per-account currency (existing FX tests) |
+| M05-F07 cleared/pending | BUILT + TESTED | Mark a posted entry pending, then clear: balances move from pending to cleared, entry count unchanged |
+| M05-F08 reconciliation | BUILT + TESTED | Matching statement closes with difference 0 and a date; covered entries become reconciled (no void/edit) and still count in reports; a difference stays open or is booked as a labelled adjustment |
+| M05-F09 balance history | BUILT + TESTED | Opening + dated changes + running balance; a later entry leaves earlier balances unchanged |
+| M05-F10 archive | BUILT + TESTED | Hidden from pickers (posting refused), history/reports intact, restore; cards follow their bank |
+| M05-F11 grouping/order | BUILT + TESTED | Group label per account; Up/Down buttons (not drag) change order only, balances unchanged |
+| M05-F12 open banking | NOT BUILT | Needs a regulated provider and founder decision; no credentials collected |
+
+Tests: `tests/integration/accounts.test.ts` (8), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m05-01-account-reconcile-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

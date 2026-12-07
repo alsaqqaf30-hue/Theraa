@@ -418,6 +418,38 @@ test("personal finance: health, family support, money paid for someone and repai
   await expect(page.getByTestId("categories-income")).toContainText("الراتب الشهري");
 });
 
+test("accounts: debit card linked to a bank; pending then cleared; a matching statement closes with zero difference", async () => {
+  await page.goto(`/app/w/${ws}/accounts`);
+  await page.getByTestId("account-add").click();
+  await page.getByTestId("account-name").fill("بنك المطابقة");
+  await page.getByTestId("account-kind").selectOption("bank_current");
+  await page.getByTestId("account-opening").fill("1000");
+  await page.getByTestId("account-last4").fill("4321");
+  await page.getByTestId("account-create").click();
+  await expect(page.getByTestId("account-card").filter({ hasText: "بنك المطابقة" })).toBeVisible();
+  const firstBank = page.getByTestId("dc-form-linkedAccountId");
+  await expect(firstBank).toBeVisible();
+  await page.getByTestId("dc-form-name").fill("بطاقة مدى التجريبية");
+  await firstBank.selectOption({ label: "بنك المطابقة" });
+  await page.getByTestId("dc-form-maskedIdentifier").fill("1234");
+  await page.getByTestId("dc-form-submit").click();
+  const card = page.getByTestId("account-card").filter({ hasText: "بطاقة مدى التجريبية" });
+  await expect(card.getByTestId("account-linked")).toBeVisible();
+  await expect(card.getByTestId("account-last4")).toContainText("1234");
+  await expect(card.getByTestId("account-balance")).toHaveCount(0);
+  await page.getByTestId("account-card").filter({ hasText: "بنك المطابقة" }).getByTestId("account-open").click();
+  await expect(page.getByTestId("account-detail")).toBeVisible();
+  await expect(page.getByTestId("acc-history-row")).toHaveCount(1);
+  await expect(page.getByTestId("acc-closing")).toHaveText("1000.00");
+  const cleared = (await page.getByTestId("acc-cleared").textContent())!;
+  await expect(page.getByTestId("acc-projected")).toHaveText(cleared);
+  await page.getByTestId("rec-form-statementBalance").fill(cleared);
+  await page.getByTestId("rec-form-submit").click();
+  await expect(page.getByTestId("rec-closed")).toHaveCount(1);
+  await expect(page.getByTestId("rec-diff").first()).toHaveText("0.00");
+  await page.screenshot({ path: `${SHOTS}/m05-01-account-reconcile-ar.png`, fullPage: true });
+});
+
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: await page.context().storageState() });
   const m = await ctx.newPage();

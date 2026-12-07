@@ -269,6 +269,8 @@ export const transactions = pgTable(
     reversesTransactionId: uuid("reverses_transaction_id"),
     voidReason: text("void_reason"),
     voidedAt: ts("voided_at"),
+    /** M05-F07: posted but not yet cleared by the bank. Clearing flips this flag; nothing is posted again. */
+    pending: boolean("pending").notNull().default(false),
     createdByUserId: text("created_by_user_id")
       .notNull()
       .references(() => users.id),

@@ -82,6 +82,7 @@ export async function createTransfer(ctx: WorkspaceContext, input: TransferInput
     const { base } = await workspaceMoneySettings(ctx, tx);
     const from = await accountForPosting(tx, ctx, input.fromAccountId, "fromAccountId");
     const to = await accountForPosting(tx, ctx, input.toAccountId, "toAccountId");
+    if (from.ledgerAccountId === to.ledgerAccountId) throw invalid("toAccountId", "A debit card and its bank account are the same money; choose two different accounts", "same_account");
     const fromCur = from.currency as CurrencyCode;
     const toCur = to.currency as CurrencyCode;
     const amount = parseAmountMinor(input.amount, fromCur);

@@ -240,6 +240,8 @@ export interface CreateAccountInput {
   openingDate?: string | null;
   fxRate?: string | null;
   institutionName?: string | null;
+  /** Last four digits only (M05-F01). */
+  maskedIdentifier?: string | null;
 }
 
 export interface AccountView {
@@ -255,6 +257,10 @@ export interface AccountView {
    * M24-F05): they can pick an account for a draft but never see its balance.
    */
   balanceMinor: bigint | null;
+  maskedIdentifier: string | null;
+  groupLabel: string | null;
+  /** Debit cards: the bank account they post to (M05-F03). */
+  linkedAccountId: string | null;
 }
 
 export async function listAccounts(ctx: WorkspaceContext, db: DbExecutor = getDb()): Promise<AccountView[]> {
@@ -281,7 +287,11 @@ export async function listAccounts(ctx: WorkspaceContext, db: DbExecutor = getDb
       currency: a.currency,
       institutionName: a.institutionName,
       isLiability: liab,
-      balanceMinor: !showBalance ? null : liab ? -BigInt(net) : BigInt(net),
+      // A debit card has no balance of its own: purchases move the linked bank account.
+      balanceMinor: !showBalance || a.kind === "debit_card" ? null : liab ? -BigInt(net) : BigInt(net),
+      maskedIdentifier: a.maskedIdentifier,
+      groupLabel: a.groupLabel,
+      linkedAccountId: a.linkedAccountId,
     };
   });
 }
@@ -302,6 +312,8 @@ export async function createAccount(ctx: WorkspaceContext, input: CreateAccountI
   assertPermission(ctx, "accounts:write");
   if (!isCurrencyCode(input.currency)) throw invalid("currency", "Unsupported currency");
   const currency = input.currency;
+  const masked = input.maskedIdentifier?.trim() || null;
+  if (masked && !/^\d{4}$/.test(masked)) throw invalid("maskedIdentifier", "Enter the last four digits only, never the full number", "last_four_only");
   const id = await getDb().transaction(async (tx) => {
     const { base, timezone } = await workspaceMoneySettings(ctx, tx);
     const liab = LIABILITY_KINDS.has(input.kind);
@@ -320,6 +332,7 @@ export async function createAccount(ctx: WorkspaceContext, input: CreateAccountI
         name: input.name,
         currency,
         institutionName: input.institutionName || null,
+        maskedIdentifier: masked,
         createdByUserId: ctx.userId,
       })
       .returning({ id: financialAccounts.id });
@@ -387,13 +400,31 @@ async function assertCategory(tx: DbExecutor, ctx: WorkspaceContext, categoryId:
   if (cat.kind !== kind) throw invalid(path, `Choose a ${kind} category`, "invalid_category");
 }
 
-export async function accountForPosting(tx: DbExecutor, ctx: WorkspaceContext, id: string, path = "financialAccountId") {
+export interface PostingAccount {
+  id: string;
+  ledgerAccountId: string;
+  currency: string;
+  archivedAt: Date | null;
+  name: string;
+  kind: string;
+  linkedAccountId: string | null;
+  /** The account whose ledger moves (the linked bank for a debit card). */
+  postsToAccountId: string;
+}
+
+export async function accountForPosting(tx: DbExecutor, ctx: WorkspaceContext, id: string, path = "financialAccountId"): Promise<PostingAccount> {
   const [acc] = await tx
-    .select({ id: financialAccounts.id, ledgerAccountId: financialAccounts.ledgerAccountId, currency: financialAccounts.currency, archivedAt: financialAccounts.archivedAt, name: financialAccounts.name })
+    .select({ id: financialAccounts.id, ledgerAccountId: financialAccounts.ledgerAccountId, currency: financialAccounts.currency, archivedAt: financialAccounts.archivedAt, name: financialAccounts.name, kind: financialAccounts.kind, linkedAccountId: financialAccounts.linkedAccountId })
     .from(financialAccounts)
     .where(and(eq(financialAccounts.id, id), eq(financialAccounts.tenantId, ctx.tenantId)));
   if (!acc || acc.archivedAt) throw invalid(path, "Account not found in this workspace", "not_found");
-  return acc;
+  if (acc.kind === "debit_card") {
+    // M05-F03: a debit card posts to its linked bank account, so the bank balance moves once.
+    if (!acc.linkedAccountId) throw invalid(path, "This debit card is not linked to a bank account", "not_linked");
+    const bank: PostingAccount = await accountForPosting(tx, ctx, acc.linkedAccountId, path);
+    return { ...bank, id: acc.id, name: acc.name, kind: acc.kind, postsToAccountId: bank.id };
+  }
+  return { ...acc, postsToAccountId: acc.id };
 }
 
 /**

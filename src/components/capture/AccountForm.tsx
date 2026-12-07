@@ -43,6 +43,7 @@ export function AccountForm({ t, workspaceId, currencies, baseCurrency }: { t: P
               openingDate: String(f.get("openingDate") ?? "") || null,
               fxRate: String(f.get("fxRate") ?? "").trim() || null,
               institutionName: String(f.get("institution") ?? "").trim() || null,
+              maskedIdentifier: String(f.get("last4") ?? "").trim() || null,
             },
           });
           setOpen(false);
@@ -80,6 +81,11 @@ export function AccountForm({ t, workspaceId, currencies, baseCurrency }: { t: P
         <div>
           <label className="field-label" htmlFor="acc-inst">{t.accounts.institution}</label>
           <input id="acc-inst" name="institution" maxLength={120} className="field-input" />
+        </div>
+        <div>
+          <label className="field-label" htmlFor="acc-last4">{t.accounts.lastFour}</label>
+          <input id="acc-last4" name="last4" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} dir="ltr" className="field-input" data-testid="account-last4" />
+          <p className="mt-1 text-xs text-muted">{t.accounts.lastFourHint}</p>
         </div>
         <div>
           <label className="field-label" htmlFor="acc-open">{t.accounts.opening}</label>

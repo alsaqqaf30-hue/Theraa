@@ -8,7 +8,7 @@ import type { P5 } from "./CaptureUI";
 export interface Field {
   name: string;
   label: string;
-  type?: "text" | "amount" | "date" | "month" | "int" | "select";
+  type?: "text" | "amount" | "date" | "month" | "int" | "select" | "bool";
   options?: { value: string; label: string }[];
   required?: boolean;
   initial?: string;
@@ -38,6 +38,7 @@ export function JsonForm({ t, path, method = "POST", fields, fixed, submit, test
           for (const f of fields) {
             const x = v[f.name];
             if (x === "" && f.nullable) body[f.name] = null;
+            else if (f.type === "bool") body[f.name] = x === "1";
             else if (x === "") continue;
             else body[f.name] = f.type === "int" ? Number(x) : x;
           }
@@ -55,7 +56,9 @@ export function JsonForm({ t, path, method = "POST", fields, fixed, submit, test
       {fields.map((f) => (
         <label key={f.name} className="flex flex-col gap-1">
           <span className="text-xs text-muted">{f.label}</span>
-          {f.type === "select" ? (
+          {f.type === "bool" ? (
+            <input type="checkbox" className="h-5 w-5" checked={v[f.name] === "1"} onChange={(e) => setV({ ...v, [f.name]: e.target.checked ? "1" : "" })} data-testid={`${testId}-${f.name}`} />
+          ) : f.type === "select" ? (
             <select className="field-input appearance-auto" value={v[f.name]} onChange={(e) => setV({ ...v, [f.name]: e.target.value })} data-testid={`${testId}-${f.name}`}>
               {f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
@@ -156,5 +159,37 @@ export function CategoryEditForm({ t, workspaceId, categories, labels }: {
       <button className="btn-primary" type="submit" data-testid="cat-edit-submit">{labels.save}</button>
       {msg && <span role="status" className="text-xs text-muted" data-testid="cat-edit-msg">{msg}</span>}
     </form>
+  );
+}
+
+/** One button that sends a fixed JSON body and refreshes (move, archive, pending…). */
+export function ActionButton({ t, path, method = "POST", body, label, testId, className = "btn-secondary text-xs" }: { t: P5; path: string; method?: "POST" | "PUT" | "PATCH" | "DELETE"; body?: Record<string, unknown>; label: string; testId: string; className?: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <span className="inline-flex items-center gap-1">
+      <button
+        type="button"
+        className={className}
+        disabled={busy}
+        data-testid={testId}
+        onClick={async () => {
+          setBusy(true);
+          setErr(null);
+          try {
+            await api(path, { method, body });
+            router.refresh();
+          } catch (e) {
+            setErr(errText(t, e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {label}
+      </button>
+      {err && <span role="status" className="text-xs text-danger">{err}</span>}
+    </span>
   );
 }

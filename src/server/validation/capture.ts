@@ -46,6 +46,7 @@ export const createAccountSchema = z
     openingDate: date.nullish(),
     fxRate: z.string().max(24).nullish(),
     institutionName: z.string().trim().max(120).nullish(),
+    maskedIdentifier: z.string().trim().max(32).nullish(),
   })
   .strict();
 
@@ -543,3 +544,15 @@ export const assignRecipientSchema = z.object({ transactionId: uuid, recipientId
 export const paidOnBehalfSchema = z.object({ person: z.string().trim().min(1).max(80), accountId: uuid, amount: decimal, date, description: z.string().max(200).nullish() }).strict();
 export const repaymentSchema = z.object({ accountId: uuid, amount: decimal, date }).strict();
 export const givingTargetSchema = z.object({ year: z.number().int().min(2000).max(2100), amount: decimal.nullable() }).strict();
+
+// ------------------------------------------------ M05 accounts
+
+export const debitCardSchema = z.object({ name: z.string().trim().min(1).max(120), linkedAccountId: uuid, maskedIdentifier: z.string().trim().max(32).nullish() }).strict();
+export const accountUpdateSchema = z
+  .object({ name: z.string().max(120).optional(), institutionName: z.string().max(120).nullish(), maskedIdentifier: z.string().max(32).nullish(), groupLabel: z.string().max(60).nullish(), archived: z.boolean().optional() })
+  .strict();
+export const accountMoveSchema = z.object({ direction: z.enum(["up", "down"]) }).strict();
+export const accountOrderSchema = z.object({ ids: z.array(uuid).min(1).max(200) }).strict();
+export const historyQuerySchema = z.object({ from: date, to: date });
+export const reconcileSchema = z.object({ statementDate: date, statementBalance: z.string().trim().min(1).max(32), adjust: z.boolean().optional(), fxRate: z.string().max(24).nullish() }).strict();
+export const pendingSchema = z.object({ pending: z.boolean() }).strict();
