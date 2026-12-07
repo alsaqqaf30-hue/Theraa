@@ -10,6 +10,7 @@ test.describe.configure({ mode: "serial" });
 
 let page: Page;
 let ws: string;
+let biz: string;
 
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
@@ -329,7 +330,7 @@ test("dashboard: period presets, trend buckets, category drill-down, hide a widg
 });
 
 test("business: a 1000 invoice is issued, 400 received leaves 600; the print view shows the total", async () => {
-  const biz = await createBusiness(page, "شركة تجريبية ذ.م.م");
+  biz = await createBusiness(page, "شركة تجريبية ذ.م.م");
   await page.goto(`/app/w/${biz}/accounts`);
   await page.getByTestId("account-add").click();
   await page.getByTestId("account-name").fill("بنك الشركة");
@@ -357,6 +358,36 @@ test("business: a 1000 invoice is issued, 400 received leaves 600; the print vie
   await page.goto(new URL(href!, page.url()).toString());
   await expect(page.getByTestId("biz-print-total")).toContainText("1000.00");
   await page.screenshot({ path: `${SHOTS}/m20-02-invoice-print-ar.png`, fullPage: true });
+});
+
+test("business finance: accrual vs cash revenue, owner deposit, a reimbursed cost, a fixed asset depreciated once", async () => {
+  await page.goto(`/app/w/${biz}/finance`);
+  await expect(page.getByTestId("bizfin-page")).toBeVisible();
+  await expect(page.getByTestId("bf-revenue")).toHaveText("1000.00");
+  await page.getByTestId("bf-basis").selectOption("cash");
+  await page.getByTestId("bf-show").click();
+  await expect(page.getByTestId("bf-revenue")).toHaveText("400.00");
+  await page.getByTestId("bf-contrib-amount").fill("1000");
+  await page.getByTestId("bf-contrib-submit").click();
+  await expect(page.getByTestId("bf-contrib-msg")).toHaveText("تم");
+  await expect(page.getByTestId("bf-balanced")).toContainText("الأصول = الالتزامات");
+  await page.getByTestId("bf-reimb-form-payee").fill("موظف تجريبي");
+  await page.getByTestId("bf-reimb-form-amount").fill("300");
+  await page.getByTestId("bf-reimb-form-submit").click();
+  await expect(page.getByTestId("bf-reimb-row")).toHaveCount(1);
+  await page.getByTestId("bf-settle-submit").click();
+  await expect(page.getByTestId("bf-reimb-settled")).toBeVisible();
+  await page.getByTestId("bf-asset-form-name").fill("حاسوب");
+  await page.getByTestId("bf-asset-form-cost").fill("1200");
+  await page.getByTestId("bf-asset-form-lifeMonths").fill("12");
+  await page.getByTestId("bf-asset-form-submit").click();
+  await expect(page.getByTestId("bf-asset-row")).toHaveCount(1);
+  await page.getByTestId("bf-dep-submit").click();
+  await expect(page.getByTestId("bf-asset-acc")).toHaveText("100.00");
+  await page.getByTestId("bf-dep-submit").click();
+  await expect(page.getByTestId("bf-dep-msg")).toHaveText("تم");
+  await expect(page.getByTestId("bf-asset-acc")).toHaveText("100.00");
+  await page.screenshot({ path: `${SHOTS}/m03-01-business-finance-ar.png`, fullPage: true });
 });
 
 test("mobile: proposal card fits a phone screen", async ({ browser }) => {

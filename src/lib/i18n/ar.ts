@@ -85,6 +85,7 @@ export const ar = {
     business: "العملاء والموردون",
     assets: "الأصول والاستثمارات",
     forecast: "التنبؤ المالي",
+    bizFinance: "المالية التجارية",
     installments: "التقسيط",
     loans: "القروض",
     goals: "الأهداف",

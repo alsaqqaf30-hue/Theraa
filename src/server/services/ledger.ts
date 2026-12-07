@@ -6,6 +6,7 @@ import { recordAudit, type RequestMeta } from "../audit/audit";
 import { assertPermission, type WorkspaceContext } from "../authz/workspace-access";
 import { getDb, type DbExecutor } from "../db/client";
 import {
+  businessSettings,
   categories,
   exchangeRateSnapshots,
   financialAccounts,
@@ -106,7 +107,7 @@ export interface LineInput {
 }
 
 export interface PostInput {
-  kind: "expense" | "income" | "opening_balance" | "transfer" | "refund" | "loan_disbursement" | "loan_repayment" | "adjustment";
+  kind: "expense" | "income" | "opening_balance" | "transfer" | "refund" | "loan_disbursement" | "loan_repayment" | "adjustment" | "owner_contribution" | "owner_withdrawal" | "reimbursement";
   occurredOn: string;
   description: string | null;
   amountMinor: bigint;
@@ -133,12 +134,24 @@ export async function balanceWithFx(tx: DbExecutor, ctx: WorkspaceContext, base:
   return [...lines, { ledgerAccountId: acct.id, direction: diff < 0n ? "debit" : "credit", amountMinor: amt, currency: base, functionalMinor: amt, snapshotId: null }];
 }
 
+/**
+ * M03-F16 period lock: nothing is posted on or before a business's locked-through
+ * date unless the member holds `periods:manage` (owner/admin by default).
+ * Every journal entry, including reversals, goes through here.
+ */
+export async function assertPeriodOpen(tx: DbExecutor, ctx: WorkspaceContext, date: string) {
+  if (ctx.permissions.has("periods:manage")) return;
+  const [s] = await tx.select({ lockedThrough: businessSettings.lockedThrough }).from(businessSettings).where(eq(businessSettings.tenantId, ctx.tenantId));
+  if (s?.lockedThrough && date <= s.lockedThrough) throw conflict(`The period up to ${s.lockedThrough} is locked`);
+}
+
 /** Inserts one journal entry (header + lines) for an existing transaction. */
 export async function insertEntry(
   tx: DbExecutor,
   ctx: WorkspaceContext,
   e: { transactionId: string; sourceId: string; date: string; description: string | null; lines: LineInput[]; reversalOfEntryId?: string | null },
 ) {
+  await assertPeriodOpen(tx, ctx, e.date);
   const [je] = await tx
     .insert(journalEntries)
     .values({ tenantId: ctx.tenantId, transactionId: e.transactionId, sourceId: e.sourceId, entryDate: e.date, postedByUserId: ctx.userId, description: e.description?.slice(0, 200) ?? null, reversalOfEntryId: e.reversalOfEntryId ?? null })

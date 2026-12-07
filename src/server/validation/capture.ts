@@ -495,3 +495,26 @@ export const dashboardPrefsSchema = z.object({
   hidden: z.array(widgetId).max(6).optional(),
   mask: z.boolean().optional(),
 });
+
+// ------------------------------------------------ M03 business finance
+
+export const financeSettingsSchema = z.object({ lockedThrough: date.nullable().optional(), ownerDrawAs: z.enum(["drawings", "dividends"]).optional() }).strict();
+export const ownerFlowSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("contribution"), accountId: uuid, amount: decimal, date, as: z.enum(["equity", "loan"]), description: z.string().max(200).nullish() }).strict(),
+  z.object({ action: z.literal("withdrawal"), accountId: uuid, amount: decimal, date, description: z.string().max(200).nullish() }).strict(),
+]);
+export const reimbursableSchema = z.object({ payee: z.string().trim().min(1).max(80), categoryId: uuid, amount: decimal, date, description: z.string().max(200).nullish() }).strict();
+export const settleReimbursementSchema = z.object({ accountId: uuid, date }).strict();
+export const costClassSchema = z.object({ categoryId: uuid, costClass: z.enum(["direct", "overhead"]).nullable() }).strict();
+export const dimensionSchema = z.object({ kind: z.enum(["project", "cost_center"]), name: z.string().trim().min(1).max(80) }).strict();
+export const assignDimensionsSchema = z.object({ transactionId: uuid, projectId: uuid.nullable().optional(), costCenterId: uuid.nullable().optional() }).strict();
+export const fixedAssetSchema = z.object({ name: z.string().trim().min(1).max(120), cost: decimal, salvage: decimal.nullish(), lifeMonths: z.number().int().min(1).max(600), acquiredOn: date, paidFromAccountId: uuid }).strict();
+export const depreciationRunSchema = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).strict();
+export const statementQuerySchema = z.object({
+  report: z.enum(["pnl", "balance-sheet", "vat"]),
+  from: date.optional(),
+  to: date.optional(),
+  asOf: date.optional(),
+  basis: z.enum(["accrual", "cash"]).optional(),
+  by: z.enum(["project", "cost_center"]).optional(),
+});

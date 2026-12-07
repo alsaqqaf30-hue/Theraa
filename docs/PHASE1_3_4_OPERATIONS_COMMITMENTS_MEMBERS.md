@@ -305,6 +305,40 @@ Figures use the Reports rule (posted/reconciled, live entries, base-currency amo
 Tests: `tests/integration/dashboard.test.ts` (13), E2E in `e2e/agent.spec.ts` (Phase 1A journey updated for the real zero tiles);
 screenshot `docs/screenshots/m01-01-dashboard-ar.png`.
 
+## 2l. Business finance (M03, added 2026-12-07)
+
+Page «المالية التجارية» (`/app/w/<id>/finance`, business workspaces only). API under `/api/v1/workspaces/<id>/business/`:
+`statements?report=pnl&from&to&basis=accrual|cash&by=project|cost_center` · `report=balance-sheet&asOf` · `report=vat&from&to`;
+`owner` POST (contribution as equity|loan, withdrawal); `reimbursements` GET/POST, `reimbursements/<id>` POST (pay back);
+`cost-classes` GET/PUT; `dimensions` GET/POST, `dimensions/assign` PUT; `fixed-assets` GET/POST, `fixed-assets/depreciation` POST `{month}`;
+`finance-settings` GET/PUT `{lockedThrough, ownerDrawAs}`. Migration 0024: `biz_dimensions`, `transaction_dimensions`, `biz_reimbursements`,
+`fixed_assets`, `fixed_asset_depreciation`, `categories.cost_class`, `business_settings.locked_through/owner_draw_as`.
+New permission `periods:manage` (owner and admin by default; grantable).
+
+| ID | Status | Notes |
+|---|---|---|
+| M03-F01/F02 entities, profile | BUILT + TESTED | Unchanged (Checkpoint A) |
+| M03-F03 chart of accounts | PARTIAL | Seeded chart, control accounts created on first use, archived accounts refused; **no chart-editing screen** |
+| M03-F04 double entry | BUILT + TESTED | DB enforces balanced, atomic entries; every form posts through it |
+| M03-F05/F06 income and cost categories | BUILT + TESTED | Seeded business categories; P&L revenue by category ties to the journal (reconciliation flag) |
+| M03-F07 direct vs overhead | BUILT + TESTED | Mark an expense category «تكلفة مباشرة»; 1000 − 400 direct = 600 gross, − 100 overhead = 500 operating |
+| M03-F08 projects | BUILT + TESTED | One project per transaction; project A and B totals independent; unassigned shown separately |
+| M03-F09 cost centres | BUILT + TESTED | One cost centre per transaction; subtotals + unassigned = business total |
+| M03-F10 cash vs accrual | BUILT + TESTED | Labelled basis. Unpaid issued invoice: accrual 500, cash 0; a 200 receipt → cash 200. Cash basis spreads receipts/payments over invoice lines (VAT share excluded), counts reimbursements when paid back, excludes depreciation |
+| M03-F11 owner contribution | BUILT + TESTED | 1000 → cash +1000, equity 3200 +1000, no revenue; or as loan from owner (2300) |
+| M03-F12 owner withdrawal | BUILT + TESTED | 200 → cash −200, drawings 3300 (or dividends 3400 per setting); operating profit unchanged |
+| M03-F13 reimbursement | BUILT + TESTED | 300 cost → payable 2400; paying back clears it with no second expense; paying twice refused |
+| M03-F14 VAT | PARTIAL | Line tax rates on invoices/bills (M20/M21) and a VAT summary (output, input, net). **No tax-code list, no inclusive pricing, no exceptions** |
+| M03-F15 fixed assets | BUILT + TESTED | Purchase is capital (DR 1500), not expense; straight line 1200/12 = 100 per month, posted once per month (re-run posts nothing), last month absorbs rounding; book value shown |
+| M03-F16 fiscal periods | BUILT + TESTED | Lock date: accountant/manager posting on or before it → 409 (every journal entry, reversals included); owner/admin can; only `periods:manage` can lock. Fiscal year start month unchanged |
+| M03-F17 balance sheet | BUILT + TESTED | As-of date, assets = liabilities + equity (incl. unclosed earnings) checked |
+| M03-F18 P&L | BUILT + TESTED | Revenue, cost of sales, gross profit, overhead (incl. fees, FX, depreciation), net profit; reconciles to journal lines |
+
+Also: the compact `input` style used by the module forms (loans, cards, BNPL, assets, business, forecast…) was never defined, so those
+fields had no border. It is now defined in `globals.css`; screenshots of those pages were refreshed.
+
+Tests: `tests/integration/bizfinance.test.ts` (9), E2E in `e2e/agent.spec.ts`; screenshot `docs/screenshots/m03-01-business-finance-ar.png`.
+
 ## 3. Phase 4 members and permissions (M24)
 
 | ID | Status | Notes |

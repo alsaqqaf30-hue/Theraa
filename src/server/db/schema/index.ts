@@ -16,3 +16,4 @@ export * from "./assets";
 export * from "./reports";
 export * from "./forecast";
 export * from "./dashboard";
+export * from "./bizfinance";

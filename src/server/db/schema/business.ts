@@ -142,5 +142,9 @@ export const businessSettings = pgTable("business_settings", {
     .references(() => tenants.id, { onDelete: "cascade" }),
   /** M21-F07: bills need a second person with posting rights to approve. */
   billApprovalRequired: boolean("bill_approval_required").notNull().default(false),
+  /** M03-F16: nothing may be posted on or before this date without `periods:manage`. */
+  lockedThrough: date("locked_through"),
+  /** M03-F12: owner withdrawals post to drawings (sole owner) or dividends (company). */
+  ownerDrawAs: text("owner_draw_as").notNull().default("drawings"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });

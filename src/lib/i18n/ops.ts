@@ -17,6 +17,7 @@ export const opsAr = {
     "reports:read": "رؤية التقارير والأرصدة",
     "data:export": "تصدير البيانات",
     "audit:read": "سجل النشاط",
+    "periods:manage": "قفل الفترات والترحيل فيها",
   } as Record<string, string>,
   noAccess: "لا تملك صلاحية عرض هذه الصفحة في هذه المساحة.",
   split: {
@@ -172,6 +173,7 @@ export const opsEn: typeof opsAr = {
     "reports:read": "See reports and balances",
     "data:export": "Export data",
     "audit:read": "Activity log",
+    "periods:manage": "Lock periods and post into them",
   },
   noAccess: "You do not have permission to view this page in this workspace.",
   split: { toggle: "Split across categories", add: "Add line", remove: "Remove line", remaining: "Left to allocate: {amount}", line: "Line {n}" },

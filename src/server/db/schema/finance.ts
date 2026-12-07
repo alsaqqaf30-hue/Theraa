@@ -146,6 +146,8 @@ export const categories = pgTable(
     nameEn: text("name_en").notNull(),
     systemKey: text("system_key"),
     spendingClass: spendingClass("spending_class"),
+    /** Business P&L (M03-F07): 'direct' = cost of sales; null/'overhead' = operating overhead. */
+    costClass: text("cost_class"),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -157,6 +159,7 @@ export const categories = pgTable(
       .on(t.tenantId, t.systemKey)
       .where(sql`${t.systemKey} is not null`),
     index("categories_tenant_kind_idx").on(t.tenantId, t.kind),
+    check("categories_cost_class", sql`${t.costClass} is null or ${t.costClass} in ('direct', 'overhead')`),
     check("categories_not_own_parent", sql`${t.parentId} is null or ${t.parentId} <> ${t.id}`),
     foreignKey({
       name: "categories_parent_fk",
